@@ -14,6 +14,7 @@ Every private API route resolves the caller's membership of the workspace in the
 | View billing, usage | ✓ | ✓ | | |
 | Change subscriptions | ✓ | | | |
 | Manage own event types, bookings, calendar | ✓ | ✓ | ✓ | Members see only event types and bookings they host |
+| Approve or decline booking requests | ✓ | ✓ | ✓ | Members only for meetings they host; owners and admins for all. Host bookings never need approval |
 | Manage everyone's event types and bookings | ✓ | ✓ | | Including assigning another member as host |
 | Create, edit, publish forms | ✓ | ✓ | ✓ | |
 | View and export responses | ✓ | ✓ | ✓ | Checked when the export runs; a removed member's next request fails |

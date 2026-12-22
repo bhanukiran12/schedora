@@ -39,6 +39,7 @@ The comparison follows a public description of a leading scheduling product's fe
 | Location options | tested / needs account | Video link, in person, phone (either direction), custom; Google Meet, Zoom and Teams links created automatically once connected |
 | Website embedding | built | Inline and popup widget (`embed.js`); `/embed/...` pages auto-resize |
 | Preview before sharing | tested | Members can preview unpublished event types |
+| Approval before booking | tested | Requests hold the time until a host approves or declines, expire after 1 to 168 hours, and paid requests are paid only after approval ([approval](APPROVAL.md)) |
 | Confirmation message or redirect | built | |
 
 ## Automated communication

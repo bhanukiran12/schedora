@@ -15,9 +15,10 @@ const NEEDS_VALUE = ['video', 'in_person', 'phone_invitee_calls', 'custom'];
 const JSON_COLUMNS = ['locations', 'questions', 'offered_slots', 'locked_fields'];
 const COLUMNS = ['title', 'slug', 'description', 'location', 'duration_min', 'slot_interval_min', 'timezone', 'min_notice_min', 'horizon_days', 'buffer_before_min', 'buffer_after_min',
   'reminder_min', 'published', 'host_id', 'kind', 'seats', 'max_per_day', 'max_per_week', 'max_per_month', 'start_date', 'end_date', 'locations', 'questions', 'price_cents', 'currency',
-  'secret', 'one_off', 'single_use', 'expires_at', 'offered_slots', 'rr_strategy', 'managed_parent_id', 'managed_template', 'locked_fields', 'use_host_schedules', 'confirmation_message', 'redirect_url'];
+  'secret', 'one_off', 'single_use', 'expires_at', 'offered_slots', 'rr_strategy', 'managed_parent_id', 'managed_template', 'locked_fields', 'use_host_schedules', 'confirmation_message', 'redirect_url',
+  'requires_approval', 'approval_hours'];
 // Fields a managed template can lock for the members it is assigned to.
-export const LOCKABLE = ['title', 'description', 'locations', 'duration_min', 'questions', 'buffer_before_min', 'buffer_after_min', 'min_notice_min', 'horizon_days', 'price_cents', 'confirmation_message', 'max_per_day', 'max_per_week', 'max_per_month'];
+export const LOCKABLE = ['title', 'description', 'locations', 'duration_min', 'questions', 'buffer_before_min', 'buffer_after_min', 'min_notice_min', 'horizon_days', 'price_cents', 'confirmation_message', 'max_per_day', 'max_per_week', 'max_per_month', 'requires_approval'];
 
 export function locationDisplay(location) {
   if (!location) return '';
@@ -114,7 +115,9 @@ function normalize(app, workspaceId, body, current, actor) {
     value.price_cents = optionalInt(body.price_cents ?? null, 'price_cents', 50, 100000000);
     value.currency = value.price_cents ? text(body.currency ?? current?.currency ?? 'inr', 'currency', { min: 3, max: 3 }).toLowerCase() : null;
   }
-  for (const field of ['secret', 'one_off', 'single_use', 'use_host_schedules']) {
+  // Approval before booking: invitee bookings wait for a host's decision for up to approval_hours.
+  set('approval_hours', v => integer(v ?? 48, 'approval_hours', 1, 168));
+  for (const field of ['secret', 'one_off', 'single_use', 'use_host_schedules', 'requires_approval']) {
     if (body[field] !== undefined) value[field] = bool(body[field], field) ? 1 : 0;
     else value[field] = value[field] ? 1 : 0;
   }
@@ -230,7 +233,7 @@ export function hydrate(row) {
   if (!row) return row;
   const result = { ...row };
   for (const column of JSON_COLUMNS) if (typeof result[column] === 'string') result[column] = JSON.parse(result[column]);
-  for (const flag of ['published', 'secret', 'one_off', 'single_use', 'use_host_schedules', 'managed_template']) result[flag] = Boolean(result[flag]);
+  for (const flag of ['published', 'secret', 'one_off', 'single_use', 'use_host_schedules', 'managed_template', 'requires_approval']) result[flag] = Boolean(result[flag]);
   return result;
 }
 
@@ -295,7 +298,8 @@ export function updateEventType(app, workspaceId, actor, id, body) {
   if (body.host_id !== undefined && body.hosts === undefined) body = { ...body, hosts: [{ user_id: body.host_id }] };
   const current = getEventType(app, workspaceId, id, actor);
   if (current.managed_parent_id && !can(actor.role, 'meet.manage_all')) {
-    const locked = Object.keys(body).filter(field => current.locked_fields.includes(field) || (field === 'locations' && current.locked_fields.includes('locations')));
+    const locked = Object.keys(body).filter(field => current.locked_fields.includes(field) || (field === 'locations' && current.locked_fields.includes('locations'))
+      || (field === 'approval_hours' && current.locked_fields.includes('requires_approval')));
     if (locked.length) fail(403, 'field_locked', `Your administrator manages these settings: ${locked.join(', ')}.`, { field: locked[0] });
   }
   const value = normalize(app, workspaceId, body, current, actor);
@@ -320,6 +324,7 @@ function propagateTemplate(app, templateId, template, rules, overrides) {
     const value = { ...child, locked_fields: template.locked_fields, kind: template.kind === 'group' ? 'group' : 'one_on_one', seats: template.kind === 'group' ? template.seats : 1 };
     for (const field of template.locked_fields) value[field] = template[field];
     if (template.locked_fields.includes('price_cents')) value.currency = template.currency;
+    if (template.locked_fields.includes('requires_approval')) value.approval_hours = template.approval_hours;
     value.location = locationDisplay(value.locations[0]);
     write(app, child.id, child.workspace_id, value, app.now(), false);
     if (rules && template.locked_fields.includes('duration_min')) saveSchedule(app, child.id, rules, overrides);

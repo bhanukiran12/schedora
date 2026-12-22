@@ -30,6 +30,7 @@ const LOCATION_LABELS = { video: 'Video link', google_meet: 'Google Meet (auto l
 const NEEDS_VALUE = ['video', 'in_person', 'phone_invitee_calls', 'custom'];
 const QUESTION_TYPES = ['short_text', 'long_text', 'phone', 'email', 'single_choice', 'multiple_choice', 'date'];
 const money = (cents, currency) => new Intl.NumberFormat(undefined, { style: 'currency', currency: currency.toUpperCase() }).format(cents / 100);
+const approvalWindow = hours => hours % 24 === 0 && hours >= 48 ? `${hours / 24} days` : `${hours} hours`;
 const bookingUrl = (eventType, ws = workspace()) => `${location.origin}/meet/${ws.slug}/${eventType.slug}`;
 
 // Applies a workspace brand color to public pages (via CSSOM, as inline styles are blocked by CSP).
@@ -55,6 +56,7 @@ const TAB_LEADS = {
   workflows: 'Reminders and follow-ups sent around meetings.', analytics: 'Bookings over time, by event type and host.',
   integrations: 'Calendars and video apps connected to Meet.', insights: 'Meeting notes, transcripts and AI recaps.', emails: 'Delivery status of every email Meet sent.'
 };
+const MEETING_SCOPES = ['requests', 'upcoming', 'past', 'canceled'];
 const sentence = text => text ? text[0].toUpperCase() + text.slice(1).replace(/_/g, ' ') : text;
 
 export async function dashboard(ctx) {
@@ -91,7 +93,7 @@ async function eventTypesTab(ctx, panel) {
   const item = type => html`<li class="row-between">
     <div><div class="list-title">${type.title}</div><div class="meta"><span>${KINDS[type.kind][0]}</span><span>${type.duration_min} min</span>
       ${type.kind !== 'one_on_one' ? html`<span>${type.hosts.map(host => host.name).join(', ')}</span>` : ''}
-      ${type.price_cents ? html`<span>${money(type.price_cents, type.currency)}</span>` : ''}${type.one_off ? html`<span>One-off link</span>` : ''}${type.secret && !type.one_off ? html`<span>Hidden</span>` : ''}
+      ${type.price_cents ? html`<span>${money(type.price_cents, type.currency)}</span>` : ''}${type.one_off ? html`<span>One-off link</span>` : ''}${type.secret && !type.one_off ? html`<span>Hidden</span>` : ''}${type.requires_approval ? html`<span>Approval first</span>` : ''}
       ${type.managed_parent_title ? html`<span>Managed: ${type.managed_parent_title}</span>` : ''}</div></div>
     <div class="row">${type.managed_template ? badge('neutral', 'Template') : type.published ? badge('published') : badge('draft', 'Not published')}
       ${type.published && !type.managed_template ? html`<button class="btn btn-small" data-copy="${bookingUrl(type)}">Copy link</button>` : ''}
@@ -103,10 +105,12 @@ async function eventTypesTab(ctx, panel) {
 }
 
 async function meetingsTab(ctx, panel) {
-  const scope = ['upcoming', 'past', 'canceled'].includes(ctx.query.get('scope')) ? ctx.query.get('scope') : 'upcoming';
+  const scope = MEETING_SCOPES.includes(ctx.query.get('scope')) ? ctx.query.get('scope') : 'upcoming';
   const [bookings, types] = await Promise.all([api('GET', wsPath('/bookings?scope=' + scope)), api('GET', wsPath('/event-types'))]);
   if (!ctx.alive()) return;
-  mount(panel, html`<div class="row-between"><nav class="row" aria-label="Meeting list">${['upcoming', 'past', 'canceled'].map(key => html`<a class="btn btn-small ${key === scope ? 'btn-primary' : ''}" href="/meet?tab=meetings&scope=${key}">${key[0].toUpperCase() + key.slice(1)}</a>`)}</nav>
+  const requestsWaiting = scope === 'requests' ? bookings.length : (await api('GET', wsPath('/bookings?scope=requests')).catch(() => [])).length;
+  if (!ctx.alive()) return;
+  mount(panel, html`<div class="row-between"><nav class="row" aria-label="Meeting list">${MEETING_SCOPES.map(key => html`<a class="btn btn-small ${key === scope ? 'btn-primary' : ''}" href="/meet?tab=meetings&scope=${key}" ${key === scope ? raw('aria-current="page"') : ''}>${key === 'requests' ? `Requests${requestsWaiting ? ` (${requestsWaiting})` : ''}` : key[0].toUpperCase() + key.slice(1)}</a>`)}</nav>
       <div class="row"><a class="btn" href="/enquiries">Enquiries</a><button class="btn" id="book-for">Schedule for someone</button></div></div>
     <div id="book-for-panel"></div>
     ${bookings.length ? html`<ul class="list section-gap booking-rows">${bookings.map(booking => html`<li>
@@ -117,15 +121,17 @@ async function meetingsTab(ctx, panel) {
           <span>Host: ${booking.host_name}</span>${booking.location ? html`<span>${booking.location}</span>` : ''}${booking.guests.length ? html`<span>Guests: ${booking.guests.join(', ')}</span>` : ''}</div>
         ${booking.answers.length ? html`<dl class="answers">${booking.answers.map(answer => html`<dt>${answer.label}</dt><dd>${answer.value}</dd>`)}</dl>` : ''}
         ${booking.notes ? html`<p class="muted">Notes: ${booking.notes}</p>` : ''}
-        ${booking.status === 'canceled' ? html`<p class="muted">${booking.rescheduled_to ? 'Rescheduled.' : `Canceled by the ${booking.canceled_by}.`}${booking.cancel_reason ? ' Reason: ' + booking.cancel_reason : ''}</p>` : ''}
+        ${booking.status === 'canceled' ? html`<p class="muted">${booking.rescheduled_to ? 'Rescheduled.' : booking.approval_status === 'declined' ? 'Request declined.' : booking.approval_status === 'expired' ? 'Request expired before a decision.' : `Canceled by the ${booking.canceled_by}.`}${booking.cancel_reason ? ' Reason: ' + booking.cancel_reason : ''}</p>` : ''}
+        ${scope === 'requests' ? html`<p class="request-deadline"><strong>Decide by ${fmtDateTime(booking.hold_expires_at, booking.host_timezone)}.</strong> The time is held until then.${booking.amount_cents ? ` The invitee pays ${money(booking.amount_cents, booking.currency)} after you approve.` : ''}</p>` : ''}
         <div id="prep-${booking.id}"></div>
       </div>
-      <div class="booking-row-side"><div class="row booking-status">${badge(booking.status, sentence(booking.status))}${booking.payment_status !== 'none' ? badge(booking.payment_status === 'paid' ? 'active' : 'pending', 'Payment ' + booking.payment_status) : ''}${booking.email ? badge(booking.email.status, 'Email ' + booking.email.status) : ''}</div>
+      <div class="booking-row-side"><div class="row booking-status">${booking.approval_status === 'requested' ? badge('pending', 'Request') : badge(booking.status, sentence(booking.status))}${booking.payment_status !== 'none' ? badge(booking.payment_status === 'paid' ? 'active' : 'pending', 'Payment ' + booking.payment_status) : ''}${booking.email ? badge(booking.email.status, 'Email ' + booking.email.status) : ''}</div>
         <div class="row booking-actions">${booking.video_room_url && scope === 'upcoming' ? html`<a class="btn btn-small btn-primary" href="${booking.video_room_url}" data-external>Join video</a>` : ''}
+        ${scope === 'requests' ? html`<button class="btn btn-small btn-primary" data-approve="${booking.id}" aria-label="Approve ${booking.event_title} with ${booking.invitee_name}">Approve</button><button class="btn btn-small" data-decline="${booking.id}" aria-label="Decline ${booking.event_title} with ${booking.invitee_name}">Decline</button>` : ''}
         ${scope === 'upcoming' ? html`<button class="btn btn-small" data-prep="${booking.id}" aria-label="Prepare for ${booking.event_title} with ${booking.invitee_name}">Prepare</button>` : ''}
         ${booking.contact_id ? html`<a class="btn btn-small" href="/meet/contacts/${booking.contact_id}" aria-label="Contact ${booking.invitee_name}">Contact</a>` : ''}
         ${scope === 'upcoming' ? html`<button class="btn btn-small btn-quiet" data-cancel="${booking.id}" aria-label="Cancel ${booking.event_title} with ${booking.invitee_name}">Cancel</button>` : ''}</div></div></div></li>`)}</ul>`
-      : html`<div class="empty section-gap">${{ upcoming: 'No upcoming meetings yet. Share a booking link to get started.', past: 'No past meetings.', canceled: 'No canceled meetings.' }[scope]}</div>`}`);
+      : html`<div class="empty section-gap">${{ requests: 'No requests waiting. When an event type asks you to approve bookings first, new requests appear here.', upcoming: 'No upcoming meetings yet. Share a booking link to get started.', past: 'No past meetings.', canceled: 'No canceled meetings.' }[scope]}</div>`}`);
 
   $('#book-for').onclick = () => bookForPanel(ctx, types.filter(type => !type.managed_template));
   // "Schedule a follow-up" from a contact profile arrives here with the invitee pre-filled.
@@ -136,6 +142,20 @@ async function meetingsTab(ctx, panel) {
     if ($('#bf-name')) { $('#bf-name').value = pending.name || ''; $('#bf-email').value = pending.email || ''; $('#bf-start').focus(); }
   }
   $$('[data-prep]', panel).forEach(button => button.onclick = () => showPrep(button.dataset.prep));
+  $$('[data-approve]', panel).forEach(button => button.onclick = async () => {
+    button.setAttribute('aria-disabled', 'true');
+    try {
+      const { booking } = await api('POST', wsPath(`/bookings/${button.dataset.approve}/decision`), { decision: 'approve' });
+      toast(booking.status === 'confirmed' ? 'Approved. The invitee gets a confirmation email.' : 'Approved. The invitee gets a link to pay; the time is confirmed once they do.');
+      ctx.render();
+    } catch (error) { button.removeAttribute('aria-disabled'); toast(error.message); if (error.status === 409) ctx.render(); }
+  });
+  $$('[data-decline]', panel).forEach(button => button.onclick = async () => {
+    const result = await ask({ title: 'Decline this request?', body: 'The time is released and the invitee gets an email. No payment has been taken.', fields: html`<label for="decline-reason">Message to the invitee (optional)</label><textarea id="decline-reason" name="reason" maxlength="500"></textarea>`, confirm: 'Decline request', danger: true });
+    if (!result) return;
+    try { await api('POST', wsPath(`/bookings/${button.dataset.decline}/decision`), { decision: 'decline', reason: result.reason }); toast('Declined. The invitee has been told.'); ctx.render(); }
+    catch (error) { toast(error.message); ctx.render(); }
+  });
   $$('[data-cancel]', panel).forEach(button => button.onclick = async () => {
     const result = await ask({ title: 'Cancel this meeting?', body: 'The invitee will receive a cancellation email.', fields: html`<label for="cancel-reason">Reason (optional, shared with the invitee)</label><textarea id="cancel-reason" name="reason" maxlength="500"></textarea>
       <label class="check"><input type="checkbox" name="whole_meeting"> Cancel for every attendee (group events)</label>`, confirm: 'Cancel meeting', danger: true });
@@ -214,7 +234,7 @@ export async function editor(ctx) {
         title: '', slug: '', description: '', locations: [], duration_min: 30, slot_interval_min: 30, timezone: browserZone(), min_notice_min: 240, horizon_days: 60, buffer_before_min: 0, buffer_after_min: 0,
         reminder_min: 1440, published: !ctx.query.get('template'), kind: ctx.query.get('kind') || 'one_on_one', seats: 10, hosts: [{ user_id: session.user.id, priority: 2 }], questions: [],
         max_per_day: null, max_per_week: null, max_per_month: null, start_date: null, end_date: null, price_cents: null, currency: 'inr', secret: Boolean(ctx.query.get('one_off')), one_off: Boolean(ctx.query.get('one_off')),
-        single_use: Boolean(ctx.query.get('one_off')), expires_at: null, offered_slots: null, rr_strategy: 'availability', use_host_schedules: false, confirmation_message: '', redirect_url: null,
+        single_use: Boolean(ctx.query.get('one_off')), expires_at: null, offered_slots: null, rr_strategy: 'availability', use_host_schedules: false, confirmation_message: '', redirect_url: null, requires_approval: false, approval_hours: 48,
         managed_template: Boolean(ctx.query.get('template')), locked_fields: [], rules: [1, 2, 3, 4, 5].map(weekday => ({ weekday, start_min: 540, end_min: 1020 })), overrides: []
       } : api('GET', wsPath('/event-types/' + ctx.params[0])),
       api('GET', wsPath('/members'))
@@ -296,6 +316,10 @@ export async function editor(ctx) {
         <div class="inline-fields"><div><label for="price">Price (leave empty for free)</label><input id="price" name="price" type="number" min="0.5" step="0.01" value="${type.price_cents ? type.price_cents / 100 : ''}" ${lockAttr('price_cents')}></div>
           <div><label for="currency">Currency</label><select id="currency" name="currency" ${lockAttr('price_cents')}>${['inr', 'usd', 'eur', 'gbp', 'aud', 'cad', 'sgd', 'aed'].map(code => html`<option value="${code}" ${code === (type.currency || 'inr') ? raw('selected') : ''}>${code.toUpperCase()}</option>`)}</select></div></div>
         <p class="hint">Invitees pay when booking. The payment page shows the hold deadline (20 minutes with Razorpay). Connect a payment provider under <a href="/meet?tab=integrations">Calendars &amp; apps</a>.</p></section>
+      <section class="card card-plain" id="section-approval"><h2>Approval</h2>
+        <label class="check"><input type="checkbox" name="requires_approval" ${type.requires_approval ? raw('checked') : ''} ${lockAttr('requires_approval')}> Review each request before it is confirmed</label>
+        <label for="approval_hours">Time to decide</label><select id="approval_hours" name="approval_hours" ${lockAttr('requires_approval')}>${[[12, '12 hours'], [24, '24 hours'], [48, '48 hours'], [72, '3 days'], [168, '7 days']].map(([value, label]) => html`<option value="${value}" ${value === (type.approval_hours || 48) ? raw('selected') : ''}>${label}</option>`)}</select>
+        <p class="hint">Invitees send a request and the time is held for them. Approve or decline it under Meetings, Requests. If you do not decide in time, or before the start, the time is released. For paid sessions, invitees pay only after you approve. Bookings you make yourself skip this step.</p></section>
       <section class="card card-plain"><h2>After booking</h2>
         <label for="confirmation_message">Message on the confirmation page and email</label><textarea id="confirmation_message" name="confirmation_message" maxlength="1000" ${lockAttr('confirmation_message')}>${type.confirmation_message}</textarea>
         <label for="redirect_url">Or send invitees to your own page (https://…)</label><input id="redirect_url" name="redirect_url" type="url" value="${type.redirect_url || ''}"></section>
@@ -307,7 +331,7 @@ export async function editor(ctx) {
       </section>
       ${admin && !type.managed_parent_id ? html`<section class="card card-plain"><h2>Managed template</h2>
         <label class="check"><input type="checkbox" name="managed_template" ${type.managed_template ? raw('checked') : ''}> Use as a template that I assign to members</label>
-        <fieldset id="locked"><legend class="label">Members cannot change</legend><div class="check-grid">${['title', 'description', 'locations', 'duration_min', 'questions', 'buffer_before_min', 'buffer_after_min', 'min_notice_min', 'horizon_days', 'price_cents', 'confirmation_message', 'max_per_day', 'max_per_week', 'max_per_month'].map(field => html`
+        <fieldset id="locked"><legend class="label">Members cannot change</legend><div class="check-grid">${['title', 'description', 'locations', 'duration_min', 'questions', 'buffer_before_min', 'buffer_after_min', 'min_notice_min', 'horizon_days', 'price_cents', 'confirmation_message', 'max_per_day', 'max_per_week', 'max_per_month', 'requires_approval'].map(field => html`
           <label class="check"><input type="checkbox" data-lock="${field}" ${state.locked.includes(field) ? raw('checked') : ''}> ${field.replace(/_min$/, '').replace(/_/g, ' ')}</label>`)}</div></fieldset>
         ${!isNew && type.managed_template ? html`<button class="btn" type="button" id="assign">Assign to members</button>` : ''}</section>` : ''}
       <div data-form-status tabindex="-1"></div>
@@ -482,7 +506,8 @@ export async function editor(ctx) {
       reminder_min: data.reminder_min === '' ? null : Number(data.reminder_min), published: data.published, secret: data.secret,
       locations: state.locations, questions: state.questions, rules: state.rules, overrides: state.overrides,
       price_cents: data.price ? Math.round(data.price * 100) : null, currency: data.currency,
-      confirmation_message: data.confirmation_message, redirect_url: data.redirect_url || null
+      confirmation_message: data.confirmation_message, redirect_url: data.redirect_url || null,
+      requires_approval: Boolean(data.requires_approval), approval_hours: Number(data.approval_hours) || 48
     };
     if (!type.managed_parent_id) Object.assign(body, { kind: state.kind, hosts: state.hosts });
     if (state.kind === 'group') body.seats = data.seats;
@@ -492,7 +517,7 @@ export async function editor(ctx) {
     if (admin && !type.managed_parent_id) Object.assign(body, { managed_template: data.managed_template, locked_fields: state.locked });
     if (data.slug) body.slug = data.slug;
     // Members may not send locked fields at all.
-    if (type.managed_parent_id && !admin) for (const field of type.locked_fields) { delete body[field]; if (field === 'price_cents') delete body.currency; }
+    if (type.managed_parent_id && !admin) for (const field of type.locked_fields) { delete body[field]; if (field === 'price_cents') delete body.currency; if (field === 'requires_approval') delete body.approval_hours; }
     const saved = isNew ? await api('POST', wsPath('/event-types'), body) : await api('PATCH', wsPath('/event-types/' + type.id), body);
     delete document.body.dataset.dirty;
     toast(saved.managed_template ? 'Template saved.' : saved.published ? 'Saved and published. Check “Ready to share?” before sending the link.' : 'Saved. Publish when you are ready to accept bookings.');
@@ -722,7 +747,8 @@ export async function booking(ctx) {
       <ul class="summary-facts"><li>◷ ${event.duration_min} minutes</li>
         ${event.locations.length ? event.locations.map(location => html`<li>◎ ${location.display}</li>`) : html`<li>◎ Location shared after booking</li>`}
         ${event.kind === 'group' ? html`<li>◉ Group session, up to ${event.seats} people</li>` : ''}
-        ${event.price ? html`<li>◈ ${money(event.price.amount_cents, event.price.currency)}, paid when booking</li>` : ''}</ul>
+        ${event.price ? html`<li>◈ ${money(event.price.amount_cents, event.price.currency)}, ${event.requires_approval ? 'paid after your request is accepted' : 'paid when booking'}</li>` : ''}
+        ${event.requires_approval ? html`<li>◇ By request: ${event.host_name} reviews each request</li>` : ''}</ul>
       ${event.description ? html`<p>${event.description}</p>` : ''}
       <div id="selection-summary" aria-live="polite"></div>
     </aside>
@@ -762,7 +788,8 @@ export async function booking(ctx) {
         <input class="visually-hidden" name="website" tabindex="-1" autocomplete="off" aria-hidden="true">
         <div data-form-status tabindex="-1"></div>
         ${event.price?.fee_policy?.customer_pays_processing ? html`<p class="hint">Appointment price: ${money(event.price.amount_cents, event.price.currency)}. Razorpay will show its processing fee and applicable tax before you pay. No extra Schedora fee is added.</p>` : ''}
-        <div class="actions"><button class="btn btn-primary" type="submit">${event.price ? `Continue to payment (${money(event.price.amount_cents, event.price.currency)}${event.price.fee_policy?.customer_pays_processing ? ' + Razorpay fees' : ''})` : 'Confirm appointment'}</button></div>
+        ${event.requires_approval ? html`<p class="hint">This sends a request. The time is held for you, and you will hear back by email within ${approvalWindow(event.approval_hours)}.${event.price ? ' You pay only if it is accepted.' : ''}</p>` : ''}
+        <div class="actions"><button class="btn btn-primary" type="submit">${event.requires_approval ? 'Send request' : event.price ? `Continue to payment (${money(event.price.amount_cents, event.price.currency)}${event.price.fee_policy?.customer_pays_processing ? ' + Razorpay fees' : ''})` : 'Confirm appointment'}</button></div>
       </form>`);
     const form = $('#invitee-form');
     const updatePhone = () => {
@@ -785,13 +812,14 @@ export async function booking(ctx) {
       if (Object.keys(errors).length) throw Object.assign(new Error('Please check the highlighted answers.'), { details: { errors } });
       const guests = String(data.guests || '').split(',').map(value => value.trim()).filter(Boolean);
       const button = form.querySelector('[type="submit"]');
-      button.textContent = 'Booking…';
+      button.textContent = event.requires_approval ? 'Sending…' : 'Booking…';
       try {
         const body = { name: data.name, email: data.email, notes: data.notes, start: slot, timezone: state.timezone, answers, guests, website: data.website };
         if (multiple) body.location_index = Number(data.location_index);
         if (data.phone) body.phone = data.phone;
         if (handoff) body.handoff = handoff;
         const result = await api('POST', base + '/bookings', body, { 'Idempotency-Key': state.key });
+        if (result.booking.approval?.status === 'requested') { showRequested(result); return; }
         if (result.checkout?.url) { location.href = result.checkout.url; return; }
         if (result.booking.status === 'pending' && result.manage_token) {
           if (result.checkout_error) toast(result.checkout_error);
@@ -799,7 +827,7 @@ export async function booking(ctx) {
         }
         showConfirmation(result);
       } catch (error) {
-        button.textContent = 'Confirm appointment';
+        button.textContent = event.requires_approval ? 'Send request' : 'Confirm appointment';
         if (error.code === 'slot_unavailable') {
           state.slots = error.details.slots || state.slots.filter(item => item !== slot);
           state.seats = error.details.seats_left || state.seats;
@@ -811,6 +839,19 @@ export async function booking(ctx) {
         throw error;
       }
     });
+    notifyParent();
+  };
+
+  const showRequested = ({ booking, manage_token: token }) => {
+    summary.innerHTML = '';
+    setTitle('Request sent · Meet by Schedora');
+    mount(main, html`<div role="status"><h2 tabindex="-1">Your request is with ${booking.event.host_name}</h2>
+      <p>The time below is held for you while your request is reviewed. Nothing is confirmed yet${booking.approval.amount_cents ? ', and no payment has been taken' : ''}.</p>
+      <dl class="confirm-facts"><dt>Requested time</dt><dd>${fmtFull(booking.starts_at, booking.invitee_timezone)}</dd><dt>Time zone</dt><dd>${zoneLabel(booking.invitee_timezone, booking.starts_at)}</dd>
+        <dt>You will hear back by</dt><dd>${fmtFull(booking.approval.decide_by, booking.invitee_timezone)}</dd><dt>Reference</dt><dd>${booking.reference}</dd></dl>
+      <p>We emailed <strong>${booking.invitee_email}</strong> a copy of your request.${booking.approval.amount_cents ? ` If it is accepted, you will get a link to pay ${money(booking.approval.amount_cents, booking.approval.currency)}.` : ' If it is accepted, your confirmation email has links to reschedule or cancel.'}</p>
+      ${token ? html`<div class="actions"><a class="btn" href="/meet/manage/${token}" ${embed ? raw('target="_blank" rel="noopener"') : ''}>View or withdraw request</a></div>` : ''}</div>`);
+    main.querySelector('h2').focus();
     notifyParent();
   };
 
@@ -872,17 +913,19 @@ export async function manage(ctx) {
   const { booking } = data;
   const zone = booking.invitee_timezone;
   const flash = ctx.query.get('done') || (ctx.query.get('paid') ? 'paid' : '');
-  const status = booking.status === 'pending'
+  const status = booking.approval?.status === 'requested'
+    ? notice('info', html`<p><strong>Request sent.</strong> ${booking.event.host_name} will accept or decline it by ${fmtDateTime(booking.approval.decide_by, zone)}. The time is held for you until then.${booking.approval.amount_cents ? ` You pay ${money(booking.approval.amount_cents, booking.approval.currency)} only if it is accepted.` : ''}</p>${data.can_withdraw ? html`<button class="btn btn-danger" id="withdraw">Withdraw request</button>` : ''}`)
+    : booking.status === 'pending'
     ? notice('warn', html`<p><strong>Payment pending.</strong> This time is held until ${fmtDateTime(booking.payment.hold_expires_at, zone)}. Complete payment to confirm it.</p><button class="btn btn-primary" id="pay-now">Complete payment</button>`)
     : booking.status === 'canceled'
-      ? notice('warn', html`<p>${booking.rescheduled ? 'This appointment was rescheduled. Use the link in your newest confirmation email to see the new time.' : booking.canceled_by === 'payment_timeout' ? 'This booking was released because payment was not completed in time.' : 'This appointment is canceled.'}</p>`)
+      ? notice('warn', html`<p>${booking.approval?.status === 'declined' ? 'This request was not accepted. No payment was taken.' : booking.approval?.status === 'expired' ? 'This request was not answered in time, so the time was released. No payment was taken.' : booking.rescheduled ? 'This appointment was rescheduled. Use the link in your newest confirmation email to see the new time.' : booking.canceled_by === 'payment_timeout' ? 'This booking was released because payment was not completed in time.' : 'This appointment is canceled.'}</p>`)
       : data.expired ? notice('info', html`<p>This appointment has started or passed, so it can no longer be changed online. Contact ${booking.event.host_name} directly.</p>`)
         : !data.can_change ? notice('info', html`<p>Online changes are switched off for this event. Contact the host to change it.</p>`) : '';
   mount(ctx.main, html`<div class="container page"><div class="card">
-    ${flash === 'rescheduled' ? notice('ok', html`<p>Rescheduled. A new confirmation email is on its way.</p>`) : flash === 'canceled' ? notice('ok', html`<p>Canceled. ${booking.event.host_name} has been notified.</p>`) : flash === 'paid' && booking.status === 'confirmed' ? notice('ok', html`<p>Payment received. Your appointment is confirmed.</p>`) : ''}
+    ${flash === 'rescheduled' ? notice('ok', html`<p>Rescheduled. A new confirmation email is on its way.</p>`) : flash === 'canceled' ? notice('ok', html`<p>Canceled. ${booking.event.host_name} has been notified.</p>`) : flash === 'withdrawn' ? notice('ok', html`<p>Request withdrawn. ${booking.event.host_name} has been told.</p>`) : flash === 'paid' && booking.status === 'confirmed' ? notice('ok', html`<p>Payment received. Your appointment is confirmed.</p>`) : ''}
     <span class="tag">Your appointment</span><h1>${booking.event.title}</h1>
     <dl class="confirm-facts"><dt>With</dt><dd>${booking.event.host_name}</dd><dt>Starts</dt><dd>${fmtFull(booking.starts_at, zone)}</dd><dt>Time zone</dt><dd>${zoneLabel(zone, booking.starts_at)}</dd>
-      <dt>Where</dt><dd>${booking.location?.display || 'The host will share the location'}</dd><dt>Reference</dt><dd>${booking.reference}</dd><dt>Status</dt><dd>${badge(booking.status)}</dd>
+      <dt>Where</dt><dd>${booking.location?.display || 'The host will share the location'}</dd><dt>Reference</dt><dd>${booking.reference}</dd><dt>Status</dt><dd>${booking.approval?.status === 'requested' ? badge('pending', 'Request sent') : badge(booking.status)}</dd>
       ${booking.payment ? html`<dt>Appointment payment</dt><dd>${money(booking.payment.amount_cents, booking.payment.currency)} · ${booking.payment.status}</dd>` : ''}</dl>
     ${booking.status === 'canceled' && booking.payment?.status === 'paid' ? notice('warn', html`<p>A payment was received for this canceled appointment. Contact the host to review your refund. This time has not been rebooked.</p>`) : ''}
     ${status}
@@ -890,6 +933,12 @@ export async function manage(ctx) {
     ${data.can_change ? html`<div class="actions" id="manage-actions"><button class="btn btn-primary" id="reschedule">Reschedule</button><button class="btn btn-danger" id="cancel">Cancel appointment</button>
       <a class="btn" href="/api/public/bookings/${token}/ics" download>Add to calendar</a></div><div id="reschedule-panel"></div>` : ''}
   </div></div>`);
+  $('#withdraw')?.addEventListener('click', async () => {
+    const result = await ask({ title: 'Withdraw this request?', body: `The time is released and ${booking.event.host_name} is told.`, fields: html`<label for="withdraw-reason">Reason (optional)</label><textarea id="withdraw-reason" name="reason" maxlength="500"></textarea>`, confirm: 'Withdraw request', danger: true });
+    if (!result) return;
+    try { await api('POST', `/api/public/bookings/${token}/cancel`, { reason: result.reason }); ctx.navigate(`/meet/manage/${token}?done=withdrawn`, { replace: true }); }
+    catch (error) { toast(error.message); ctx.render(); }
+  });
   $('#pay-now')?.addEventListener('click', async () => {
     try { location.href = (await api('POST', `/api/public/bookings/${token}/checkout`)).url; } catch (error) { toast(error.message); }
   });

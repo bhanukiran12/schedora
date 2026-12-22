@@ -18,8 +18,9 @@ All endpoints are under `https://schedora.in/api`. Request and response bodies a
 | `GET /event-types` · `POST /event-types` · `PATCH/DELETE /event-types/{id}` | Event types: kind (`one_on_one`, `group`, `collective`, `round_robin`), hosts, hours, limits, locations, questions, price, one-off settings |
 | `GET /event-types/{id}/slots?from=YYYY-MM-DD&days=14` | Open start times (UTC) |
 | `POST /bookings` | Book for someone: `{event_type_id, start, name, email, timezone, override?}`; optional `Idempotency-Key` header |
-| `GET /bookings?scope=upcoming\|past\|canceled&event_type=&host=&contact=` | Meetings, with answers, location and email status |
+| `GET /bookings?scope=requests\|upcoming\|past\|canceled&event_type=&host=&contact=` | Meetings, with answers, location and email status. `requests` lists bookings waiting for approval (`approval_status`, decision deadline `hold_expires_at`) |
 | `POST /bookings/{id}/cancel` | `{reason, whole_meeting?}` |
+| `POST /bookings/{id}/decision` | Approve or decline a request: `{decision: "approve"\|"decline", reason?}`. Free requests are confirmed; paid ones move to payment. `409 not_requested`, `request_expired`, `too_late_to_pay` or `payments_unavailable` when it cannot be decided |
 | `GET /bookings/{id}/prep[?ai=1]` | Meeting preparation: history, notes, recaps, optional AI brief |
 | `GET/POST /contacts`, `GET/PATCH/DELETE /contacts/{id}`, `POST /contacts/{id}/notes`, `POST /contacts/{id}/follow-ups` | Contacts |
 | `GET/POST /workflows`, `PATCH/DELETE /workflows/{id}` | Email and SMS workflows |
