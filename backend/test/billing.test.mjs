@@ -3,6 +3,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { idem, publishedEventType, setup, signUp } from './helpers.mjs';
 import { sign } from '../src/billing/webhooks.mjs';
+import { PLANS, PLAN_CURRENCY } from '../src/billing/plans.mjs';
 
 const DAY = 86400000;
 async function webhook(env, event, { secret = 'whsec_test', at = env.clock.now } = {}) {
@@ -55,7 +56,8 @@ test('purchase, renewal, failed payment with grace, cancellation and downgrade',
     const subscription = billing.subscriptions[0];
     assert.equal(subscription.status, 'active');
     assert.ok(Object.values(billing.entitlements).every(value => value.active && value.source === 'suite'));
-    assert.ok(billing.plans.every(plan => plan.price === null), 'no invented prices');
+    // Only the owner-approved monthly prices from plans.mjs (10 November 2026) are shown; nothing invented.
+    assert.ok(billing.plans.every(plan => plan.price?.amount_cents === PLANS[plan.id]?.monthly_amount_cents && plan.price?.currency === PLAN_CURRENCY), 'only approved prices');
 
     await testEvent({ action: 'payment_failed', subscription: subscription.id });
     billing = (await owner.get(`/api/workspaces/${ws.id}/billing`)).body;
