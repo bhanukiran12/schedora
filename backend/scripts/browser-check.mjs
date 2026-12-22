@@ -2220,7 +2220,7 @@ try {
     await open('/billing', "document.querySelector('[data-action=checkout]')");
     await layoutCheck('billing');
     await click('[data-action="checkout"][data-plan="suite"]');
-    await waitFor("document.body.innerText.includes('Suite plan')", 'subscription listed');
+    await waitFor("Boolean(document.querySelector('.billing-subscription--suite'))", 'subscription listed');
   });
   await step('proposed pricing prototype: labelled, not purchasable, exact annual totals, honest limits', async () => {
     await open('/pricing/proposal', "document.querySelector('.proposal-plans .proposal-plan')");
@@ -2245,7 +2245,8 @@ try {
     await layoutCheck('proposed pricing');
     await open('/billing', "document.querySelector('#main h1')");
     if (await evaluate("Boolean(document.head.querySelector('meta[data-page-meta]'))")) throw new Error('noindex leaked to the next page');
-    if ((await text()).includes('₹399')) throw new Error('proposed prices appear on the live Plans page');
+    // The live Plans page shows the owner-approved prices (10 November 2026); the prototype's label must not leak.
+    if ((await text()).includes('Proposed pricing — not available for purchase')) throw new Error('proposal prototype content appears on the live Plans page');
   });
   await step('account page and settings', async () => {
     await open('/account', "document.querySelector('#members .list') && document.querySelector('#brand-form')");
