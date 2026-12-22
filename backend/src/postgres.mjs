@@ -33,8 +33,8 @@ export function openPostgres(connectionString, { ca, schemaName = 'schedora' } =
       { name: 'postgres_v16_response_attribution', statements: ['ALTER TABLE responses ADD COLUMN IF NOT EXISTS attribution TEXT'] },
       { name: 'postgres_v17_respondent_signin', statements: ["ALTER TABLE forms ADD COLUMN IF NOT EXISTS access TEXT NOT NULL DEFAULT 'public'", 'ALTER TABLE responses ADD COLUMN IF NOT EXISTS respondent TEXT',
         ...postgresUpgrade(tables.filter(table => RESPONDENT_TABLES.includes(table.name)), indexes.filter(index => RESPONDENT_TABLES.includes(index.tbl_name)))] },
-      { name: 'postgres_v18_booking_approval', statements: ['ALTER TABLE event_types ADD COLUMN IF NOT EXISTS requires_approval INTEGER NOT NULL DEFAULT 0',
-        'ALTER TABLE event_types ADD COLUMN IF NOT EXISTS approval_hours INTEGER NOT NULL DEFAULT 48',
+      { name: 'postgres_v18_booking_approval', statements: ['ALTER TABLE event_types ADD COLUMN IF NOT EXISTS requires_approval BIGINT NOT NULL DEFAULT 0',
+        'ALTER TABLE event_types ADD COLUMN IF NOT EXISTS approval_hours BIGINT NOT NULL DEFAULT 48',
         "ALTER TABLE bookings ADD COLUMN IF NOT EXISTS approval_status TEXT NOT NULL DEFAULT 'none' CHECK (approval_status IN ('none', 'requested', 'approved', 'declined', 'expired'))",
         'ALTER TABLE bookings ADD COLUMN IF NOT EXISTS decided_at BIGINT', 'ALTER TABLE bookings ADD COLUMN IF NOT EXISTS decided_by TEXT',
         "CREATE INDEX IF NOT EXISTS bookings_requests ON bookings (workspace_id, approval_status, hold_expires_at) WHERE approval_status = 'requested'"] }];
