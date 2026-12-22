@@ -50,7 +50,7 @@ Hidden one-time links with expiry, booking on behalf of others, priority round r
 
 ## Pricing direction
 
-Move away from the earlier "at least 20% below competitors" hypothesis. Add a premium **Schedora Private** tier, priced against what one session earns or against an assistant's time, with simpler plans below it. Whether to add a Schedora fee on paid bookings is open; [Razorpay](RAZORPAY.md) currently says no additional Schedora charge. No prices are approved: see [Pricing worksheet](PRICING_WORKSHEET.md).
+Move away from the earlier "at least 20% below competitors" hypothesis. Add a premium **Schedora Private** tier, priced against what one session earns or against an assistant's time, with simpler plans below it. Whether to add a Schedora fee on paid bookings is open; [Razorpay](RAZORPAY.md) currently says no additional Schedora charge. The Meet, Forms, Flow and Suite monthly prices in `backend/src/billing/plans.mjs` are marked as owner-approved on 10 November 2026 and stay as they are; Schedora Private has no price yet. See [Pricing worksheet](PRICING_WORKSHEET.md).
 
 ## Before selling to elite buyers
 

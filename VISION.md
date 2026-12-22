@@ -31,7 +31,7 @@ Audience (chosen 22 December 2026, not yet validated): first, elite professional
 7. Build original experiences informed by public workflows; do not copy proprietary code or assets.
 
 ## Commercial direction
-Support individual product subscriptions, a Suite bundle and a premium Schedora Private tier for elite customers. Price on the value of the customer's time rather than below competitors. One billing relationship grants server-verified product entitlements. Prices, quotas, currency, payment provider, trial rules, a possible fee on paid bookings and regional tax handling are undecided. Do not publish invented prices.
+Support individual product subscriptions, a Suite bundle and a premium Schedora Private tier for elite customers. Price on the value of the customer's time rather than below competitors. One billing relationship grants server-verified product entitlements. Base plan monthly prices are marked as owner-approved on 10 November 2026 in `backend/src/billing/plans.mjs`. Schedora Private pricing, quotas, payment provider, trial rules, a possible fee on paid bookings and regional tax handling are undecided. Do not publish invented prices.
 
 ## Delivery strategy
 Start with a reliable Meet booking experience, establish shared identity and data ownership, then deliver persisted Forms and a small reliable Flow engine. For elite access, the proposed next features are approval before booking, VIP tiers, an assistant role, custom domains, a premium look and stricter privacy defaults; none is built yet. Finish the security review and legal operator details before selling to elite buyers.
