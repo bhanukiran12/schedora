@@ -1,7 +1,7 @@
 {
   "name": "Schedora: Meet, Forms and Flow",
   "short_name": "Schedora",
-  "description": "Scheduling, forms and automation that work together.",
+  "description": "Private scheduling, screening and follow-up for people whose time is in demand.",
   "start_url": "/meet",
   "scope": "/",
   "display": "standalone",

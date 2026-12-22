@@ -1,5 +1,7 @@
 # Schedora suite strategy
 
+> **22 December 2026:** positioning changed to elite access. See [Positioning](POSITIONING_ELITE_2026_12_22.md). The audience and messages below are kept for history.
+
 Decision proposal · 27 October 2026 · Research-informed; customer demand and prices unvalidated
 
 This proposal updates positioning and prioritisation. It does not certify deployment, provider readiness or commercial availability. Use [Feature priorities](FEATURE_PRIORITIES.md), [Pricing proposal](PRICING_PROPOSAL.md) and [UX research plan](UX_RESEARCH_PLAN.md) together. Existing security, reliability and release gates remain in force.

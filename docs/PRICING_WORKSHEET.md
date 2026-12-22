@@ -37,12 +37,13 @@ Measure on staging under a typical and a heavy workload.
 | Forms | | 5000 responses (proposed) | | | |
 | Flow | | 5000 runs (proposed) | | | |
 | Suite | | all of the above | | | |
+| Schedora Private | | Suite plus proposed elite features and white-glove setup | | | |
 
-Planning hypothesis from the roadmap: at least 20% lower than the comparable paid basket. If margins cannot support that, narrow the plan or adjust allowances rather than reducing reliability.
+Planning hypothesis (updated 22 December 2026 for [elite access](POSITIONING_ELITE_2026_12_22.md)): price on the value of the customer's time, not below competitors. The earlier "at least 20% lower than the comparable paid basket" hypothesis is retired. Never reduce reliability to fit a price.
 
 ## 4. Decisions still open
 
-Trial length (if any), regional currency and tax handling, refund policy, payment provider, annual discount, behavior at quota (block vs. overage), and data access after cancellation (current build: data kept, new activity blocked).
+Whether Schedora takes a fee on paid bookings (today: none, see RAZORPAY.md), trial length (if any), regional currency and tax handling, refund policy, payment provider, annual discount, behavior at quota (block vs. overage), and data access after cancellation (current build: data kept, new activity blocked).
 
 ## 4a. Schedora Meet video credits (inputs needed)
 
