@@ -4,7 +4,7 @@ import { invalid } from './validate.mjs';
 import { can } from './platform/workspaces.mjs';
 import { entitlementsFor } from './billing/entitlements.mjs';
 import { assignTemplate, createEventType, deleteEventType, findEventTypeBySlug, getEventType, listEventTypes, locationDisplay, normalizeOverrides, normalizeRules, publicWorkspacePage, updateEventType, AUTO_VIDEO, LOCATION_TYPES } from './meet/event-types.mjs';
-import { bookingByToken, cancelByToken, computeAvailability, createBooking, hostBook, hostCancel, listBookings, loadEventType, publicBooking, rescheduleByToken } from './meet/bookings.mjs';
+import { bookingByToken, cancelByToken, computeAvailability, createBooking, decideRequest, hostBook, hostCancel, listBookings, loadEventType, publicBooking, rescheduleByToken } from './meet/bookings.mjs';
 import { bookingIcs } from './meet/ics.mjs';
 import { connectCalendar, disconnectCalendar, listConnections, syncConnection } from './meet/calendar.mjs';
 import { createWorkflow, deleteWorkflow, listWorkflows, updateWorkflow, TRIGGERS, PLACEHOLDERS } from './meet/workflows.mjs';
@@ -71,6 +71,11 @@ export function registerMeetRoutes(app, router, { member, limit }) {
     return { status: replay ? 200 : 201, body: { booking: publicBooking(app, booking, eventType), manage_url: token ? `${app.config.baseUrl}/meet/manage/${token}` : null } };
   });
   post(ws('/bookings/:id/cancel'), async ctx => { const actor = member(ctx, 'meet.manage_own'); hostCancel(app, actor.workspace.id, actor, ctx.params.id, await ctx.json()); return { status: 204 }; });
+  // Approval before booking: approve or decline a request ({ decision: 'approve' | 'decline', reason? }).
+  post(ws('/bookings/:id/decision'), async ctx => {
+    const actor = member(ctx, 'meet.manage_own');
+    return { booking: decideRequest(app, actor.workspace.id, actor, ctx.params.id, await ctx.json()) };
+  });
 
   get(ws('/emails'), ctx => {
     const actor = member(ctx, 'emails.read');
@@ -209,7 +214,8 @@ export function registerMeetRoutes(app, router, { member, limit }) {
     locations: eventType.locations.map(location => ({ type: location.type, label: LOCATION_TYPES[location.type], display: locationDisplay(location), needs_phone: location.type === 'phone_host_calls', auto_video: AUTO_VIDEO.includes(location.type) })),
     questions: eventType.questions, price: eventType.price_cents ? { amount_cents: eventType.price_cents, currency: eventType.currency, fee_policy: app.payments.feePolicy(eventType.workspace_id) } : null,
     branding: { color: eventType.brand_color, logo: eventType.logo, welcome: eventType.welcome_message },
-    confirmation_message: eventType.confirmation_message, redirect_url: eventType.redirect_url, preview: Boolean(eventType.preview), one_off: eventType.one_off
+    confirmation_message: eventType.confirmation_message, redirect_url: eventType.redirect_url, preview: Boolean(eventType.preview), one_off: eventType.one_off,
+    requires_approval: Boolean(eventType.requires_approval), approval_hours: eventType.requires_approval ? eventType.approval_hours : null
   });
   function slotsResponse(eventType, ctx, hostView = false) {
     const from = ctx.query.get('from');
@@ -242,7 +248,7 @@ export function registerMeetRoutes(app, router, { member, limit }) {
       const { booking, token, replay, handoff_linked } = createBooking(app, eventType, body, ctx.request.headers['idempotency-key']);
       let checkout = null;
       let checkout_error = null;
-      if (booking.status === 'pending' && token) {
+      if (booking.status === 'pending' && booking.approval_status !== 'requested' && token) {
         try { checkout = await app.payments.checkout(booking, eventType, token); }
         catch { checkout_error = 'Checkout is temporarily unavailable. Retry payment from your booking page before the hold expires.'; }
       }
@@ -256,7 +262,8 @@ export function registerMeetRoutes(app, router, { member, limit }) {
   get('/api/public/bookings/:token', ctx => {
     limit(ctx, 'manage', 60);
     const { booking, eventType, expired } = bookingByToken(app, ctx.params.token);
-    return { booking: publicBooking(app, booking, eventType), expired, can_change: !expired && booking.status === 'confirmed' && (Boolean(eventType.published) || eventType.one_off) };
+    return { booking: publicBooking(app, booking, eventType), expired, can_change: !expired && booking.status === 'confirmed' && (Boolean(eventType.published) || eventType.one_off),
+      can_withdraw: !expired && booking.status === 'pending' && booking.approval_status === 'requested' };
   }, { public: true });
   get('/api/public/bookings/:token/slots', ctx => {
     limit(ctx, 'slots', 120);
@@ -285,6 +292,7 @@ export function registerMeetRoutes(app, router, { member, limit }) {
     limit(ctx, 'manage', 20);
     const { booking, eventType } = bookingByToken(app, ctx.params.token);
     if (booking.status !== 'pending') fail(409, 'not_pending', 'This booking does not need payment.');
+    if (booking.approval_status === 'requested') fail(409, 'awaiting_approval', 'The host has not accepted this request yet. You can pay once it is accepted.');
     return app.payments.checkout(booking, eventType, ctx.params.token);
   }, { public: true });
   post('/api/public/bookings/:token/test-pay', ctx => {
