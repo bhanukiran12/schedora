@@ -1,5 +1,5 @@
 # Schedora product design specification
-Version 1.0 · 24 October 2026 · Approved identity with proposed experience details
+Version 1.1 · 22 December 2026 · Approved identity with proposed experience details (elite access positioning: [Positioning](docs/POSITIONING_ELITE_2026_12_22.md))
 
 ## Brand architecture
 Schedora is the suite brand. Product names are Meet, Forms and Flow, each with a smaller “by Schedora” endorsement. Keep each product recognizable through its own symbol, palette and task-focused interface.
@@ -43,7 +43,10 @@ Primary buttons describe the next action: “Choose a time”, “Confirm appoin
 Required shared components: product header, product switcher, theme control, primary/secondary buttons, labeled inputs, inline validation, status/error region, empty state, loading state, consent controls, legal footer and custom 404.
 
 ## Suite homepage
-Explain the family in one sentence. Main CTA opens Meet. Three product cards show their distinct symbols, purpose and availability. Never imply that local demos are connected production services.
+Lead with the promise "Your time. By invitation." for people whose time is in demand, then explain the family in one sentence. Main CTA opens Meet. Three product cards show their distinct symbols, purpose and availability. Never imply that local demos are connected production services, or that proposed elite features (approval before booking, VIP tiers, assistant role, custom domains) exist before they ship.
+
+## Premium look (proposed)
+Public booking pages for Schedora Private use a discreet theme within the approved palette: more white space, fewer accent colors, no Schedora promotion on the page, and room for the host's own name and logo. Logo artwork stays unchanged.
 
 ## Meet experience
 1. Host setup: event details → availability/timezone → calendar connection → publish link.

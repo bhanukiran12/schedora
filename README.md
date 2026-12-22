@@ -1,6 +1,6 @@
 # Schedora
 
-Meet (scheduling), Forms (forms and intake) and Flow (automation) under one account and workspace. Make time for what matters.
+Your time, by invitation. Private scheduling (Meet), screening and intake (Forms) and follow-up (Flow) for people whose time is in demand, under one account and workspace. Positioning: [elite access](docs/POSITIONING_ELITE_2026_12_22.md).
 
 ## Documentation
 - [Supabase persistent storage](docs/SUPABASE.md): DATABASE_URL now selects PostgreSQL through the session pooler.

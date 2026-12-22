@@ -1,5 +1,7 @@
 # Schedora MVS: sales and client meetings
 
+> **22 December 2026:** positioning changed to elite access. See [Positioning](POSITIONING_ELITE_2026_12_22.md). The audience and messages below are kept for history.
+
 Updated 30 October 2026. MVS means minimum viable scope here. This is a product-scope update, not an implemented feature, price approval or release. Existing production, provider, privacy and spending gates remain in force.
 
 ## Product focus

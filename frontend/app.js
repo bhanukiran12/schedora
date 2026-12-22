@@ -82,7 +82,7 @@ function renderHeader(product) {
 
 function renderFooter() {
   mount($('#site-footer'), html`<div class="container footer-inner">
-    <span>Schedora · Make time for what matters.</span>
+    <span>Schedora · Your time, by invitation.</span>
     <nav class="footer-links" aria-label="Legal"><a href="/privacy">Privacy</a><a href="/terms">Terms</a><button class="btn-link" type="button" id="cookie-settings">Cookie settings</button></nav>
   </div>`);
   $('#cookie-settings').onclick = () => consentBanner(true);

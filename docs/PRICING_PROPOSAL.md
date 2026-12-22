@@ -1,5 +1,7 @@
 # Schedora pricing proposal
 
+> **22 December 2026:** positioning changed to elite access. See [Positioning](POSITIONING_ELITE_2026_12_22.md). The audience, messages and price anchors below are kept for history.
+
 Research/interview proposal · 27 October 2026 · **NOT APPROVED PRICES OR A CUSTOMER OFFER**
 
 No billing configuration, checkout amount, allowance or tax policy is changed by this document. An interview prototype of these figures is at `/pricing/proposal`, labelled "Proposed pricing — not available for purchase" and excluded from search and navigation; see [implementation log](RESEARCH_IMPLEMENTATION.md#slice-4-proposed-pricing-and-usage-prototype-interview-material). Amounts below are INR experiment stimuli, not measured willingness to pay or a finding that Schedora is cheaper. Related: [Strategy](SUITE_STRATEGY_2026_10_27.md), [Feature gates](FEATURE_PRIORITIES.md), [existing approval worksheet](PRICING_WORKSHEET.md).

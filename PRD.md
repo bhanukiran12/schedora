@@ -3,7 +3,7 @@ Version 1.0 · 24 October 2026 · Proposed requirements unless marked implemente
 Related documents: [Vision](VISION.md), [Product design](PRODUCT_DESIGN.md), [Launch status](LAUNCH.md).
 
 ## Objective
-Deliver Meet first as a dependable appointment scheduling product while keeping Forms, Flow, shared accounts and combined billing architecturally compatible.
+Deliver Meet first as a dependable appointment scheduling product for people whose time is in demand (elite access positioning, 22 December 2026: [Positioning](docs/POSITIONING_ELITE_2026_12_22.md)), while keeping Forms, Flow, shared accounts and combined billing architecturally compatible.
 
 ## Current implementation
 Updated 24 October 2026. Verified by local automated tests and headless-browser journeys; not yet deployed.
@@ -38,6 +38,17 @@ Exact role permissions require an explicit authorization matrix before implement
 | M08 | P0 | Invitee can cancel or reschedule using a scoped expiring capability; rescheduling protects the replacement interval atomically. |
 | M09 | P0 | Hosts can list upcoming and canceled appointments only within their authorized workspace. |
 | M10 | P1 | Offer calendar download and configurable reminders; cancellation and timezone handling remain consistent. |
+
+## Elite access requirements (proposed, not implemented)
+| ID | Priority | Requirement and acceptance condition |
+| --- | --- | --- |
+| E01 | P1 | Approval before booking: a request holds no time until the host or assistant approves it; decline sends a clear, polite message. |
+| E02 | P1 | Assistant role: a delegate can book, move, approve and decline for the person they support, limited by an explicit permission in the authorization matrix. |
+| E03 | P1 | VIP tiers: chosen contacts can see reserved slots that others cannot. |
+| E04 | P2 | Custom domains for public booking pages, with TLS. |
+| E05 | P2 | Discreet premium theme for Schedora Private public pages. |
+| E06 | P1 | Stricter privacy defaults: minimal invitee data, shorter retention, no invitee names shown publicly. |
+| E07 | P1 | Any scarcity shown (slots left, waitlist) comes from real availability. |
 
 ## Shared platform requirements
 - P01: one authenticated identity can belong to multiple workspaces. Every private read and write checks membership and resource ownership on the server.
@@ -88,5 +99,5 @@ No dates or effort estimates are committed.
 Repository ownership and push access; deployment host/project; DNS access for schedora.in; selected database/auth/calendar/email/payment providers and credentials; operator name/contact/jurisdiction; pricing and tax treatment; cancellation and retention rules; analytics reporting needs. Supply credentials through environment/secret managers, never chat or browser code.
 
 ## Out of scope for first launch
-Round-robin teams, paid appointments, native mobile applications, multi-language support, enterprise SSO and unrestricted automation integrations.
+Native mobile applications, multi-language support and unrestricted automation integrations. Paid appointments, round-robin teams and SSO are now implemented and support the elite access positioning; their release still follows the gates above.
 
