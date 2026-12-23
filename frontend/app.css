@@ -1604,3 +1604,5 @@ dialog.prefill-dialog h2 { margin: 0; font-size: 20px; }
   .plans-card__identity { align-items: flex-start; }
   .plans-card__eyebrow { line-height: 1.35; }
 }
+.flow-ai { margin: 16px 0; }
+.flow-ai textarea { width: 100%; }

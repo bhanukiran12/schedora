@@ -59,6 +59,12 @@ function normalize(app, workspaceId, body, current) {
   return value;
 }
 
+/** Checks a flow definition exactly as saving would, without saving it (used by AI drafting). */
+export function checkFlow(app, workspaceId, body) {
+  const { status, ...flow } = normalize(app, workspaceId, { ...body, status: 'draft' }, null);
+  return flow;
+}
+
 const presentFlow = row => row && { ...row, action_config: JSON.parse(row.action_config) };
 const isMember = (app, workspaceId, userId) => Boolean(app.db.get('SELECT 1 AS member FROM memberships WHERE workspace_id = ? AND user_id = ?', workspaceId, userId));
 

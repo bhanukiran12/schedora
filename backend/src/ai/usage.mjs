@@ -197,7 +197,7 @@ export function updateAiSettings(app, workspaceId, userId, body = {}) {
   return aiUsageSummary(app, workspaceId);
 }
 
-const FEATURE_NAMES = { recap: 'Meeting recap', chat: 'Ask AI', meeting_prep: 'Meeting brief', meet_assist: 'Meet Assist email', form_draft: 'Form drafted with AI', form_edit: 'Form changed with AI', theme_draft: 'Theme designed with AI', branding_draft: 'Booking page branding with AI' };
+const FEATURE_NAMES = { recap: 'Meeting recap', chat: 'Ask AI', meeting_prep: 'Meeting brief', meet_assist: 'Meet Assist email', form_draft: 'Form drafted with AI', form_edit: 'Form changed with AI', theme_draft: 'Theme designed with AI', branding_draft: 'Booking page branding with AI', flow_draft: 'Flow set up with AI', flow_edit: 'Flow changed with AI' };
 
 /** What the Plans page shows: balance, this month's allowance and use, limits, rate and recent charges. */
 export function aiUsageSummary(app, workspaceId) {

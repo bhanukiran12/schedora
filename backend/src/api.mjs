@@ -26,6 +26,7 @@ import { handleMcp } from './platform/mcp.mjs';
 import { aiUsageSummary, updateAiSettings } from './ai/usage.mjs';
 import { draftForm, draftTheme } from './ai/forms.mjs';
 import { draftBranding } from './ai/branding.mjs';
+import { draftFlow } from './ai/flow.mjs';
 import { chat, createRecap, createTranscript, deleteTranscript, getTranscript, handleInboundEmail, listTranscripts, meetingPrep, publicRecap, shareRecap, unshareRecap } from './ai/service.mjs';
 import { timingSafeEqual } from 'node:crypto';
 import { clearGoogleLoginCookie, finishGoogleLogin, googleLoginEnabled, googleLoginRedirect, safeGoogleNext, startGoogleLogin } from './platform/google-signin.mjs';
@@ -376,6 +377,8 @@ export function createApi(app) {
   get('/api/workspaces/:ws/flows/:id', ctx => getFlow(app, member(ctx, 'flows.read').workspace.id, ctx.params.id));
   patch('/api/workspaces/:ws/flows/:id', async ctx => updateFlow(app, member(ctx, 'flows.manage').workspace.id, ctx.params.id, await ctx.json()));
   del('/api/workspaces/:ws/flows/:id', ctx => { deleteFlow(app, member(ctx, 'flows.manage').workspace.id, ctx.params.id); return { status: 204 }; });
+  // Chat-built Flow (ai/flow.mjs): drafts within today's one-step engine, checked like a save, never saved here.
+  post('/api/workspaces/:ws/flows/ai/draft', async ctx => { const actor = member(ctx, 'flows.manage'); limit(ctx, 'ai', 20); return draftFlow(app, actor, await ctx.json(64 * 1024)); });
   post('/api/workspaces/:ws/flows/:id/simulate', ctx => simulateFlow(app, member(ctx, 'flows.read').workspace.id, ctx.params.id));
   // Workspace-wide enquiries (responses and direct bookings), newest arrival first, cursor-paginated.
   get('/api/workspaces/:ws/enquiries', ctx => listEnquiries(app, member(ctx, 'responses.read'), { before: ctx.query.get('before'), limit: ctx.query.get('limit') }));
