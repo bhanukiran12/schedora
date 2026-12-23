@@ -265,6 +265,10 @@ dialog.template-preview h2 { margin: 0; font-size: 20px; }
 @media (max-width: 480px) { dialog.template-preview { padding: 16px; } }
 /* Forms: Import JSON */
 .template-card-import { border-style: dashed; }
+.template-card-ai .template-icon { font-family: inherit; letter-spacing: 0.08em; }
+.ai-form-dialog textarea { width: 100%; }
+.ai-form-dialog .btn-link { display: block; text-align: left; white-space: normal; }
+.ai-form-preview { margin-top: 12px; padding: 12px; border: 1px solid var(--line); border-radius: var(--radius-sm); }
 .template-card .template-icon { display: grid; place-items: center; height: 74px; margin-bottom: 6px; border-radius: var(--radius-sm); background: var(--accent-tint); color: var(--accent); font: 700 15px/1 ui-monospace, Consolas, monospace; }
 dialog.import-dialog { width: min(640px, calc(100vw - 32px)); max-height: calc(100dvh - 32px); overflow: auto; }
 dialog.import-dialog h2 { margin: 0; font-size: 20px; }

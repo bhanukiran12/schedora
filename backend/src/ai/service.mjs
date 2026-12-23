@@ -24,7 +24,7 @@ export function createAnthropic(config) {
 
 // Every call is metered against the workspace's AI balance (docs/AI_USAGE.md): the most it could cost
 // is held first, then the hold is returned and the actual tokens are charged, even for a refusal.
-async function claude(app, params, meter) {
+export async function claude(app, params, meter) {
   if (!app.anthropic) fail(503, 'ai_not_configured', 'AI features need ANTHROPIC_API_KEY on the server.');
   if (app.config.ai?.paused) fail(503, 'ai_paused', 'AI features are paused for maintenance. Try again later.');
   const model = app.config.aiModel;
@@ -46,7 +46,7 @@ async function claude(app, params, meter) {
   return response;
 }
 
-const textOf = response => response.content.filter(block => block.type === 'text').map(block => block.text).join('').trim();
+export const textOf = response => response.content.filter(block => block.type === 'text').map(block => block.text).join('').trim();
 
 // ---- Transcripts ---------------------------------------------------------------------------
 
