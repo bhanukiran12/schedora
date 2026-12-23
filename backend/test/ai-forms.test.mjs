@@ -108,3 +108,20 @@ test('a theme is designed from a description and checked like a saved theme', as
     assert.equal((await owner.post(`/api/workspaces/${ws.id}/form-themes/ai`, { prompt: 'something odd' })).body.error.code, 'ai_theme_invalid');
   } finally { await env.close(); }
 });
+
+test('booking page branding is suggested for review and not saved', async () => {
+  const env = await setup();
+  try {
+    const { owner, ws } = await world(env);
+    env.app.anthropic = fakeClaude([json({ brand_color: '#1F4D3A', welcome_message: 'Welcome. Choose a time that suits you and we will take it from there.' }),
+      json({ brand_color: '#f5f5f5', welcome_message: 'Hello.' }), json({ brand_color: 'green', welcome_message: 'Hi' })]);
+    const before = env.app.db.get('SELECT brand_color, welcome_message FROM workspaces WHERE id = ?', ws.id);
+    const suggestion = await owner.post(`/api/workspaces/${ws.id}/branding/ai`, { prompt: 'Executive coach, calm and premium, deep green' });
+    assert.equal(suggestion.status, 200);
+    assert.deepEqual([suggestion.body.brand_color, suggestion.body.warnings], ['#1f4d3a', []]);
+    assert.deepEqual(env.app.db.get('SELECT brand_color, welcome_message FROM workspaces WHERE id = ?', ws.id), before, 'nothing is saved');
+    assert.match((await owner.post(`/api/workspaces/${ws.id}/branding/ai`, { prompt: 'very pale' })).body.warnings[0], /hard to read/);
+    assert.equal((await owner.post(`/api/workspaces/${ws.id}/branding/ai`, { prompt: 'green' })).body.error.code, 'ai_branding_invalid');
+    assert.equal(env.app.db.get("SELECT COUNT(*) AS count FROM ai_usage WHERE feature = 'branding_draft' AND status = 'settled'").count, 3);
+  } finally { await env.close(); }
+});

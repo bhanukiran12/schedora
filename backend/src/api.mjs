@@ -25,6 +25,7 @@ import { createRespondentSession, endRespondentSession, safeReturnSearch, setFor
 import { handleMcp } from './platform/mcp.mjs';
 import { aiUsageSummary, updateAiSettings } from './ai/usage.mjs';
 import { draftForm, draftTheme } from './ai/forms.mjs';
+import { draftBranding } from './ai/branding.mjs';
 import { chat, createRecap, createTranscript, deleteTranscript, getTranscript, handleInboundEmail, listTranscripts, meetingPrep, publicRecap, shareRecap, unshareRecap } from './ai/service.mjs';
 import { timingSafeEqual } from 'node:crypto';
 import { clearGoogleLoginCookie, finishGoogleLogin, googleLoginEnabled, googleLoginRedirect, safeGoogleNext, startGoogleLogin } from './platform/google-signin.mjs';
@@ -296,6 +297,7 @@ export function createApi(app) {
   // Form definitions as files (forms/definition-io.mjs): check a file, import it as an unpublished draft,
   // or download a draft. Import and export never carry responses, credentials or routing.
   post('/api/workspaces/:ws/forms/import-check', async ctx => { const actor = member(ctx, 'forms.manage'); limit(ctx, 'forms-import-check', 120); const { summary, warnings } = inspectDefinition(app, actor.workspace.id, (await ctx.json(IMPORT_MAX_BYTES * 2)).source); return { summary, warnings }; });
+  post('/api/workspaces/:ws/branding/ai', async ctx => { const actor = member(ctx, 'workspace.update'); limit(ctx, 'ai', 20); return draftBranding(app, actor, await ctx.json()); });
   // AI Forms (ai/forms.mjs): drafts are checked like Import JSON and never saved by these routes.
   post('/api/workspaces/:ws/forms/ai/draft', async ctx => { const actor = member(ctx, 'forms.manage'); limit(ctx, 'ai', 20); return draftForm(app, actor, await ctx.json(400 * 1024)); });
   post('/api/workspaces/:ws/form-themes/ai', async ctx => { const actor = member(ctx, 'forms.manage'); limit(ctx, 'ai', 20); return draftTheme(app, actor, await ctx.json()); });

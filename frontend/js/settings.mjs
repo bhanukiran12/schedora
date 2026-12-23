@@ -1,4 +1,4 @@
-import { $, $$, api, ask, badge, copy, errorBlock, fmtDateTime, handleSubmit, html, loadMe, loading, mount, notice, raw, toast, workspace, wsPath } from './core.mjs';
+import { $, $$, api, ask, badge, boot, copy, errorBlock, fmtDateTime, handleSubmit, html, loadMe, loading, mount, notice, raw, toast, workspace, wsPath } from './core.mjs';
 
 const EVENTS = { 'meet.booking.created': 'Meeting booked', 'meet.booking.canceled': 'Meeting canceled', 'meet.booking.rescheduled': 'Meeting rescheduled', 'forms.response.created': 'Form response' };
 
@@ -25,6 +25,7 @@ export async function render(ctx, container) {
         <div class="inline-fields"><div><label for="b-color">Brand color</label><input id="b-color" name="brand_color" type="color" value="${full.brand_color || '#225c43'}"></div>
           <div><label for="b-logo">Logo (PNG, JPEG or WebP, under 200 KB)</label><input id="b-logo" type="file" accept="image/png,image/jpeg,image/webp"></div></div>
         ${full.logo ? html`<div class="row"><img class="brand-logo" src="${full.logo}" alt="Current logo"><label class="check"><input type="checkbox" name="remove_logo"> Remove logo</label></div>` : ''}
+        ${boot.integrations?.ai ? html`<p class="hint">Or describe your practice and the look you want, and AI fills in the colour and welcome message for you to review. <button class="btn btn-small" type="button" data-branding-ai>Suggest with AI</button></p>` : ''}
         <div data-form-status tabindex="-1"></div><div class="actions"><button class="btn btn-primary" type="submit">Save branding</button><a class="btn" href="/meet/${full.slug}" target="_blank" rel="noopener">View booking page</a></div>
       </form></section>` : ''}
 
@@ -57,6 +58,20 @@ export async function render(ctx, container) {
 
   if ($('#brand-form')) {
     $('#b-slug').addEventListener('input', () => { $('#slug-show').textContent = $('#b-slug').value; });
+    // Suggest with AI fills the form; nothing is saved until the admin presses Save branding.
+    $('[data-branding-ai]')?.addEventListener('click', async event => {
+      const answer = await ask({ title: 'Suggest branding with AI', body: 'Describe your practice and the feel you want. AI suggests a brand colour and a welcome message; you can edit both before saving. AI use is charged at cost from your AI balance.',
+        fields: html`<label for="branding-ai-prompt">Your practice and the look</label><textarea id="branding-ai-prompt" name="prompt" rows="3" maxlength="1000" required placeholder="Executive coach for founders. Calm, discreet, premium. Deep green."></textarea>`, confirm: 'Suggest' });
+      if (!answer?.prompt?.trim()) return;
+      event.target.disabled = true;
+      try {
+        const suggestion = await api('POST', wsPath('/branding/ai'), { prompt: answer.prompt }, {}, { timeout: 60000 });
+        $('#b-color').value = suggestion.brand_color;
+        $('#b-welcome').value = suggestion.welcome_message;
+        toast(suggestion.warnings[0] || 'Suggestion filled in. Review it, then save branding.');
+      } catch (error) { toast(error.message); }
+      finally { event.target.disabled = false; }
+    });
     handleSubmit($('#brand-form'), async data => {
       const body = { slug: data.slug, welcome_message: data.welcome_message, brand_color: data.brand_color };
       const file = $('#b-logo').files[0];

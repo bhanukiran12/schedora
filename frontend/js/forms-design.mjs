@@ -2,7 +2,7 @@
 // Choosing or editing a theme changes only this draft's own copy, at once, on the canvas and preview;
 // nothing reaches respondents until the form is published, and saving a reusable theme changes no
 // other form. Form templates, which hold questions, are a separate thing and are not touched here.
-import { $, $$, api, ask, html, mount, raw, toast, wsPath } from './core.mjs';
+import { $, $$, api, ask, boot, html, mount, raw, toast, wsPath } from './core.mjs';
 import { THEME_COLORS, THEME_FONTS, THEME_SIZES, THEME_SIZE_TOKENS, isTypographyOnly, themeWarnings } from '../shared/forms-logic.mjs';
 import { DEFAULT_TYPOGRAPHY, STARTER_TOKENS, THEME_PRESETS, applyTheme, defaultStyleWith, themeCopy, tokensOf } from './forms-themes.mjs';
 
@@ -99,7 +99,7 @@ export function designPanel({ root, opener, getTheme, setTheme, announce }) {
         <p class="hint">Themes are saved in this workspace for any form. Applying one copies it into this draft; editing a saved theme changes the theme, not forms that already use a copy.</p>
         <div class="design-tabs" role="tablist" aria-label="Themes"><button role="tab" type="button" id="design-tab-mine" data-design-tab="mine" aria-selected="${String(tab === 'mine')}" aria-controls="design-tabpanel" ${tab === 'mine' ? '' : raw('tabindex="-1"')}>My themes</button><button role="tab" type="button" id="design-tab-gallery" data-design-tab="gallery" aria-selected="${String(tab === 'gallery')}" aria-controls="design-tabpanel" ${tab === 'gallery' ? '' : raw('tabindex="-1"')}>Gallery</button></div>
         <div id="design-tabpanel" role="tabpanel" aria-labelledby="design-tab-${tab}">${tab === 'gallery' ? html`<ul class="theme-grid">${THEME_PRESETS.map(presetCard)}</ul>`
-          : html`<button class="btn btn-small theme-create" type="button" data-theme-create>Create theme</button>
+          : html`<button class="btn btn-small theme-create" type="button" data-theme-create>Create theme</button>${boot.integrations?.ai ? html` <button class="btn btn-small theme-create" type="button" data-theme-ai>Design with AI</button>` : ''}
             ${loadError ? html`<p class="field-error" role="alert">Your themes could not be loaded. ${loadError} <button class="btn-link" type="button" data-theme-retry>Try again</button></p>`
             : !themes ? html`<p class="hint">Loading your themes…</p>`
             : themes.length ? html`<ul class="theme-grid">${themes.map(themeCard)}</ul>` : html`<p class="hint">No themes yet. Create one, or copy one from the Gallery. Themes are shared across this workspace.</p>`}`}</div></section>`}`);
@@ -199,6 +199,20 @@ export function designPanel({ root, opener, getTheme, setTheme, announce }) {
     if (dataset.themeClear !== undefined) { const typography = isTypographyOnly(getTheme()); setTheme(null); announce(typography ? 'Typography reset to the default style. Save the draft to keep this change.' : 'Theme removed from this draft. Save the draft to keep this change.'); return draw('#draft-font'); }
     // A new theme keeps the draft's typography; colours come from the starter when the draft has none.
     if (dataset.themeCreate !== undefined) return startEditing({ id: null, name: 'My theme', tokens: { ...tokensOf(STARTER_TOKENS), ...Object.fromEntries(Object.entries(tokensOf(getTheme() || STARTER_TOKENS)).filter(([, value]) => value != null)) }, revision: null });
+    // Design with AI: a description becomes a theme in the editor, where the author reviews it before saving.
+    if (dataset.themeAi !== undefined) {
+      const answer = await ask({ title: 'Design a theme with AI', body: 'Describe the look: a mood, your brand or colours. You can change everything before saving. AI use is charged at cost from your AI balance.',
+        fields: html`<label for="theme-ai-prompt">Describe the look</label><textarea id="theme-ai-prompt" name="prompt" rows="3" maxlength="1000" required placeholder="Quiet luxury: deep navy, warm cream, a classic serif."></textarea>`, confirm: 'Design theme' });
+      if (!answer?.prompt?.trim()) return;
+      button.disabled = true;
+      announce('Designing a theme…');
+      try {
+        const { theme: designed, warnings } = await api('POST', wsPath('/form-themes/ai'), { prompt: answer.prompt }, {}, { timeout: 60000 });
+        startEditing({ id: null, name: designed.name, tokens: { ...tokensOf(STARTER_TOKENS), ...tokensOf(designed) }, revision: null });
+        announce(`Theme ${designed.name} designed. Review it, then save to keep it.${warnings.length ? ' ' + warnings[0] : ''}`);
+      } catch (error) { toast(`The theme was not designed. ${error.message}`); button.disabled = false; }
+      return;
+    }
     if (dataset.themeCancel !== undefined) { const back = editing.before; setTheme(back, true); return stopEditing('[data-theme-create]'); }
     const preset = THEME_PRESETS.find(item => item.id === button.closest('[data-preset-id]')?.dataset.presetId);
     if (dataset.presetApply !== undefined) {
