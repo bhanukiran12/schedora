@@ -10,7 +10,7 @@ Status key: **Done** means built and verified locally in this checkout. **Planne
 - **APIs** (`backend/src/api.mjs`): CRUD, routing, publish, publish-check, unpublish, responses (paged), CSV, response delete, themes and assets. Public: get form, submit, handoff and asset.
 - **Identity and parameters**: host sign-in uses password, Google and workspace OIDC SSO (`platform/sso.mjs`). SSO is for workspace members only and auto-joins people from a matching email domain. Respondents are always anonymous. `url_params` are untrusted attribution and logic inputs, kept apart from answers. A Meet `session_ticket` can link a response to a meeting seat. Question keys exist and lock once published, and the inspector shows them under *Question key*.
 - **Integrations**: Forms → Meet booking handoff, Forms → Flow (`forms.response.created`), signed webhooks, the MCP tools and API keys. There is no connector gallery and no Forms-specific integration route.
-- **Embeds**: the Share panel has iframe embed code (`/f/:slug?embed=1`). `embed.js` covers Meet only.
+- **Embeds**: the Share panel offers a plain frame (`/f/:slug?embed=1`) or `embed.js` widgets: inline growing to fit, popup, slide-in panel and edge tab, with a `schedora:submitted` event for the host page (docs/API.md).
 
 ## Route checklist
 

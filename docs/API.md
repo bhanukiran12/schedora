@@ -82,3 +82,14 @@ Put this on any website:
 ```
 
 Embedded pages are served from `/embed/meet/...`, the only booking paths that allow framing by other sites, and resize themselves to fit.
+
+The same script embeds published forms (`/f/...`), which also resize themselves:
+
+```html
+<div data-schedora-inline="https://schedora.in/f/your-form"></div>
+<a href="https://schedora.in/f/your-form" data-schedora-popup>Apply</a>
+<a href="https://schedora.in/f/your-form" data-schedora-slide>Apply</a>
+<div data-schedora-tab="https://schedora.in/f/your-form" data-label="Apply now" data-color="#1f4d3a"></div>
+```
+
+`data-schedora-slide` opens a panel from the side; `data-schedora-tab` adds a tab on the right edge of the page that opens it. `Schedora.open(url)` and `Schedora.slide(url)` do the same from code. When a form is submitted, the host page gets a `schedora:submitted` event on `window` with `event.detail.form` set to the form's address name; no answers are shared. Sign-in-only forms can't be answered inside a frame and show a link to open them in a new tab.

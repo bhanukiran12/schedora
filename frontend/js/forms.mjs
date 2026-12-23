@@ -427,6 +427,17 @@ export async function publicForm(ctx) {
  * and by meeting rooms (docs/MEET_SESSION_OFFERS.md), which pass a session ticket in `extra`, their
  * own storage key, link-only videos and `onAccepted`, called only after the server confirms.
  */
+// Inside another website's frame the form reports its height, so the Schedora widget grows the
+// frame to fit (frontend/embed.js), and says when it was submitted, without any answers.
+let heightObserver = null;
+function reportHeight() {
+  if (heightObserver || typeof ResizeObserver !== 'function') return;
+  const send = () => parent.postMessage({ type: 'schedora:height', height: document.documentElement.scrollHeight }, '*');
+  heightObserver = new ResizeObserver(send);
+  heightObserver.observe(document.body);
+  send();
+}
+
 export function respondTo(root, form, { mode = form.definition.presentation, storeKey = form.slug, extra = {}, embedVideo = true, onAccepted, pageTitle = true, urlParams = null, prefill = {}, restored = null, signinUrl = null } = {}) {
   const slug = form.slug;
   let submissionId = submissionStore.get(storeKey);
@@ -434,6 +445,8 @@ export function respondTo(root, form, { mode = form.definition.presentation, sto
   let uncertain = Boolean(submissionId);
   if (!submissionId) { submissionId = uid() + uid(); submissionStore.set(storeKey, submissionId); }
   const embedded = document.body.dataset.embed === '1';
+  const framed = embedded && window.parent !== window;
+  if (framed) reportHeight();
 
   // Every message states only what is known about whether the response was saved.
   const describeError = error => {
@@ -511,6 +524,7 @@ export function respondTo(root, form, { mode = form.definition.presentation, sto
       <dl class="confirm-facts"><dt>Receipt</dt><dd>${result.reference}</dd><dt>Received</dt><dd>${fmtDateTime(result.created_at)}</dd></dl>
       ${step}</div>`);
     $('h1', root).focus();
+    if (framed) parent.postMessage({ type: 'schedora:submitted', form: slug }, '*');
     onAccepted?.(result);
   }
 }
@@ -779,6 +793,15 @@ export async function builder(ctx) {
   };
   // The one link to give respondents, kept apart from the editor and preview. Nothing here publishes
   // or sends anything: copying, sharing and the email draft all stay on the creator's device.
+  // The Share panel's widget code, kept for the layout and widget choices (they change only the code shown).
+  let embedCodeFor = () => '';
+  const EMBED_HINTS = {
+    frame: 'The frame is 680 pixels tall and as wide as the space you place it in; longer forms scroll inside it. Links to booking pages and next steps open in the full window.',
+    inline: 'Paste both lines where the form should appear. The form grows to fit, with no inner scroll bar.',
+    popup: 'The link opens the form over your page. You can change the link text or put the attribute on your own button.',
+    slide: 'The link opens the form in a panel from the side of your page. You can change the link text or put the attribute on your own button.',
+    tab: 'Adds a tab on the right edge of the page that opens the form in a side panel. Paste it once, for example in your site footer. Add data-color="#1f4d3a" to match your brand.'
+  };
   const renderShare = () => {
     const url = publicUrl(form);
     const closed = !form.published_version && form.locked_ids?.length;
@@ -788,7 +811,17 @@ export async function builder(ctx) {
       <div class="actions"><button class="btn" type="button" data-share-publish>${closed ? 'Publish again' : 'Publish form'}</button><button class="btn" type="button" data-share-preview>Preview first</button></div>`);
     const email = `mailto:?subject=${encodeURIComponent(form.draft.title)}&body=${encodeURIComponent(`Please fill in this form: ${url}`)}`;
     const attribute = value => value.replace(/[&"<>]/g, char => ({ '&': '&amp;', '"': '&quot;', '<': '&lt;', '>': '&gt;' })[char]);
-    const embedCode = mode => `<iframe src="${url}?embed=1${mode ? '&mode=' + mode : ''}" title="${attribute(form.draft.title)}" width="100%" height="680" style="border:0;max-width:100%"></iframe>`;
+    // Widget code (frontend/embed.js): a plain frame, or the script with an inline, popup, slide-in or side-tab widget.
+    const embedCode = (mode, kind = 'frame') => {
+      const address = `${url}${mode ? '?mode=' + mode : ''}`;
+      if (kind === 'frame') return `<iframe src="${url}?embed=1${mode ? '&mode=' + mode : ''}" title="${attribute(form.draft.title)}" width="100%" height="680" style="border:0;max-width:100%"></iframe>`;
+      const script = `<script src="${new URL(url).origin}/embed.js" async></script>`;
+      const label = attribute(form.draft.title.slice(0, 60));
+      const element = { inline: `<div data-schedora-inline="${address}"></div>`, popup: `<a href="${address}" data-schedora-popup>${label}</a>`,
+        slide: `<a href="${address}" data-schedora-slide>${label}</a>`, tab: `<div data-schedora-tab="${address}" data-label="${label}"></div>` }[kind];
+      return `${element}\n${script}`;
+    };
+    embedCodeFor = embedCode;
     mount($('#share-panel'), html`${heading}
       <p class="share-live" data-share-live><span class="badge badge-published">Live · version ${form.published_version}</span>${form.has_unpublished_changes ? html` <span class="muted">Your saved draft has edits that are not published yet.</span>` : ''}</p>
       <p class="hint">${form.access === 'signin' && !boot.respondentSignin ? 'Nobody can respond right now: this form requires sign-in, and sign-in for respondents is switched off on this deployment. Change Settings → Who can respond to reopen it.' : form.access === 'signin' ? `Respondents must sign in with ${form.signin?.issuer_host || 'your identity provider'} before they see any question. Change this under Settings → Who can respond.` : 'Anyone with this link can open the live form and respond without signing in.'}</p>
@@ -801,9 +834,10 @@ export async function builder(ctx) {
       <details class="share-embed"><summary>Conversational link and embed code</summary>
         <label for="share-conv">Conversational link (one question at a time)</label><div class="share-row"><input id="share-conv" readonly value="${publicUrl(form, 'conversational')}"><button class="btn btn-small" type="button" data-copy-target="share-conv">Copy</button></div>
         ${form.access === 'signin' ? html`<p class="hint" id="embed-signin-note"><strong>No embed code for this form.</strong> It asks respondents to sign in, which can't happen inside another website. An embedded copy would only show a button to open the form in a new tab. Share the link instead.</p>`
-          : html`<label for="embed-mode">Embed layout</label><select id="embed-mode"><option value="">Form default (${form.draft.presentation === 'conversational' ? 'one question at a time' : 'classic'})</option><option value="classic">Classic</option><option value="conversational">One question at a time</option></select>
+          : html`<label for="embed-kind">How it appears on your site</label><select id="embed-kind"><option value="frame">Frame in the page (fixed height)</option><option value="inline">In the page, growing to fit</option><option value="popup">Popup from a link or button</option><option value="slide">Slide-in panel from a link or button</option><option value="tab">Tab on the edge of every page</option></select>
+        <label for="embed-mode">Embed layout</label><select id="embed-mode"><option value="">Form default (${form.draft.presentation === 'conversational' ? 'one question at a time' : 'classic'})</option><option value="classic">Classic</option><option value="conversational">One question at a time</option></select>
         <label for="embed">Embed code for your website</label><textarea id="embed" class="embed-code" readonly>${embedCode('')}</textarea>
-        <p class="hint">The frame is 680 pixels tall and as wide as the space you place it in; longer forms scroll inside it. Links to booking pages and next steps open in the full window.</p>
+        <p class="hint" id="embed-hint">The frame is 680 pixels tall and as wide as the space you place it in; longer forms scroll inside it. Links to booking pages and next steps open in the full window.</p>
         <button class="btn btn-small" type="button" data-copy-target="embed">Copy embed code</button>`}</details>
       <section class="share-prefill" aria-labelledby="prefill-heading"><h3 id="prefill-heading">Prefilled link</h3>
         <p class="hint">Start respondents with answers you already know, such as their programme. They can change them, and a link never proves who someone is. Separate from URL parameters, which record where a response came from.</p>
@@ -2040,9 +2074,10 @@ export async function builder(ctx) {
   // Copy reports what actually happened; when the clipboard is unavailable the text is selected instead.
   // The embed layout only changes the code shown; nothing is saved.
   $('#share-panel').addEventListener('change', event => {
-    if (event.target.id !== 'embed-mode') return;
-    const code = $('#embed');
-    code.value = code.value.replace(/\?embed=1(&mode=\w+)?/, `?embed=1${event.target.value ? '&mode=' + event.target.value : ''}`);
+    if (!['embed-mode', 'embed-kind'].includes(event.target.id)) return;
+    const kind = $('#embed-kind').value;
+    $('#embed').value = embedCodeFor($('#embed-mode').value, kind);
+    $('#embed-hint').textContent = EMBED_HINTS[kind];
   });
   $('#share-panel').addEventListener('click', async event => {
     const button = event.target.closest('button');
