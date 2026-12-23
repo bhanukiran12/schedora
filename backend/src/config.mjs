@@ -3,6 +3,7 @@ import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { loadVideoConfig, publicVideoConfig } from './video/config.mjs';
 import { validWebhookSecret } from './platform/email-events.mjs';
+import { MODEL_PRICES } from './ai/usage.mjs';
 
 // All configuration comes from the server environment. No secret is ever sent to the browser.
 export function loadConfig(env = process.env, overrides = {}) {
@@ -75,6 +76,7 @@ export function loadConfig(env = process.env, overrides = {}) {
     zoom: { clientId: env.ZOOM_CLIENT_ID || '', clientSecret: env.ZOOM_CLIENT_SECRET || '' },
     anthropicApiKey: env.ANTHROPIC_API_KEY || '',
     aiModel: env.AI_MODEL || 'claude-opus-5-5',
+    ai: loadAiConfig(env, production),
     inboundEmailSecret: env.INBOUND_EMAIL_SECRET || '',
     assistAddress: env.ASSIST_ADDRESS || `assist@${productDomain}`,
     operator: {
@@ -119,6 +121,34 @@ export function loadConfig(env = process.env, overrides = {}) {
   return config;
 }
 
+// AI usage balance (docs/AI_USAGE.md). Clients pay what Schedora is charged: the model's list price at
+// one published USD to INR rate a month (AI_USD_INR_RATE, set from the bank's rate on last month's
+// Anthropic bill), plus AI_CHARGE_BUFFER_PERCENT (default 0, an owner decision). Monthly allowances
+// per plan are rupee amounts in AI_ALLOWANCES; production starts with none until the owner sets them.
+const DEVELOPMENT_AI_ALLOWANCES = { evaluation: 100, meet: 100, forms: 100, flow: 200, suite: 500 };
+function loadAiConfig(env, production) {
+  const rateText = env.AI_USD_INR_RATE || '88.00';
+  const rate = Number(rateText);
+  if (!/^\d{1,3}(\.\d{1,2})?$/.test(rateText) || rate < 10 || rate > 500) throw new Error('AI_USD_INR_RATE must be rupees per US dollar, such as 88.25.');
+  const buffer = Number(env.AI_CHARGE_BUFFER_PERCENT || 0);
+  if (!Number.isInteger(buffer) || buffer < 0 || buffer > 20) throw new Error('AI_CHARGE_BUFFER_PERCENT must be a whole number from 0 to 20.');
+  let allowances = production ? {} : DEVELOPMENT_AI_ALLOWANCES;
+  if (env.AI_ALLOWANCES) {
+    try { allowances = JSON.parse(env.AI_ALLOWANCES); } catch { throw new Error('AI_ALLOWANCES must be JSON, such as {"forms":100,"suite":500}.'); }
+    for (const [key, value] of Object.entries(allowances)) {
+      if (!['evaluation', 'meet', 'forms', 'flow', 'suite'].includes(key) || !Number.isFinite(value) || value < 0 || value > 100000) throw new Error('AI_ALLOWANCES takes rupee amounts from 0 to 100000 for evaluation, meet, forms, flow and suite.');
+    }
+  }
+  return {
+    model: env.AI_MODEL || 'claude-opus-5-5',
+    ratePaise: Math.round(rate * 100),
+    rateConfigured: Boolean(env.AI_USD_INR_RATE),
+    bufferPercent: buffer,
+    allowances,
+    paused: env.AI_PAUSED === 'true'
+  };
+}
+
 export function isAllowedOrigin(config, origin) {
   return config.allowedOrigins.has(origin) || config.allowedOriginPatterns.some(pattern => pattern.test(origin));
 }
@@ -156,6 +186,9 @@ export function releaseWarnings(config) {
   for (const reason of config.video?.blocked || []) warnings.push('Schedora Meet video is off: ' + reason);
   for (const reason of config.video?.pilot?.blocked || []) warnings.push('Schedora Meet validation pilot is off: ' + reason);
   if (!config.alerts?.webhookUrl && !(config.alerts?.email && (config.alerts.emailProvider === 'http' || config.emailProvider === 'http'))) warnings.push('No operator alert channel: set ALERT_WEBHOOK_URL or ALERT_EMAIL with the HTTP email provider.');
+  if (config.anthropicApiKey && config.production && !config.ai.rateConfigured) warnings.push('AI_USD_INR_RATE is not set: AI charges use the default rate of ₹88 per US dollar.');
+  if (config.anthropicApiKey && !MODEL_PRICES[config.aiModel]) warnings.push(`AI_MODEL ${config.aiModel} has no list price in the AI usage table; calls are charged at the highest listed price.`);
+  if (config.ai?.paused) warnings.push('AI features are paused (AI_PAUSED=true).');
   if (config.video?.killSwitch !== 'off') warnings.push(`Schedora Meet video kill switch is ${config.video?.killSwitch}.`);
   return warnings;
 }

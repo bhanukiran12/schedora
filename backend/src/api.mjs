@@ -23,6 +23,7 @@ import { disconnectIntegration, finishOAuth, PROVIDERS, startOAuth } from './pla
 import { finishRespondentSso, finishSso, getSsoConfig, isRespondentCallback, saveSsoConfig, ssoWorkspaceFor, startRespondentSso, startSso } from './platform/sso.mjs';
 import { createRespondentSession, endRespondentSession, safeReturnSearch, setFormAccess } from './forms/respondents.mjs';
 import { handleMcp } from './platform/mcp.mjs';
+import { aiUsageSummary, updateAiSettings } from './ai/usage.mjs';
 import { chat, createRecap, createTranscript, deleteTranscript, getTranscript, handleInboundEmail, listTranscripts, meetingPrep, publicRecap, shareRecap, unshareRecap } from './ai/service.mjs';
 import { timingSafeEqual } from 'node:crypto';
 import { clearGoogleLoginCookie, finishGoogleLogin, googleLoginEnabled, googleLoginRedirect, safeGoogleNext, startGoogleLogin } from './platform/google-signin.mjs';
@@ -174,7 +175,7 @@ export function createApi(app) {
     const actor = member(ctx, 'meet.manage_own');
     const transcript = createTranscript(app, actor.workspace.id, actor.userId, await ctx.json(600 * 1024), 'notetaker');
     let recap = null;
-    if (app.anthropic) { try { recap = await createRecap(app, actor.workspace.id, transcript.id); } catch { recap = null; } }
+    if (app.anthropic) { try { recap = await createRecap(app, actor.workspace.id, transcript.id, actor.userId); } catch { recap = null; } }
     return { status: 201, body: { transcript_id: transcript.id, recap } };
   });
   get('/api/workspaces/:ws/transcripts/:id', ctx => getTranscript(app, member(ctx, 'meet.manage_own').workspace.id, ctx.params.id));
@@ -183,7 +184,7 @@ export function createApi(app) {
     return { raw: transcript.content, type: 'text/plain; charset=utf-8', headers: { 'Content-Disposition': `attachment; filename="transcript-${transcript.id.slice(0, 8)}.txt"` } };
   });
   del('/api/workspaces/:ws/transcripts/:id', ctx => { deleteTranscript(app, member(ctx, 'meet.manage_own').workspace.id, ctx.params.id); return { status: 204 }; });
-  post('/api/workspaces/:ws/transcripts/:id/recap', async ctx => { const actor = member(ctx, 'meet.manage_own'); limit(ctx, 'ai', 20); return { status: 201, body: await createRecap(app, actor.workspace.id, ctx.params.id) }; });
+  post('/api/workspaces/:ws/transcripts/:id/recap', async ctx => { const actor = member(ctx, 'meet.manage_own'); limit(ctx, 'ai', 20); return { status: 201, body: await createRecap(app, actor.workspace.id, ctx.params.id, actor.userId) }; });
   post('/api/workspaces/:ws/recaps/:id/share', async ctx => shareRecap(app, member(ctx, 'meet.manage_own').workspace.id, ctx.params.id, await ctx.json()));
   del('/api/workspaces/:ws/recaps/:id/share', ctx => { unshareRecap(app, member(ctx, 'meet.manage_own').workspace.id, ctx.params.id); return { status: 204 }; });
   get('/api/public/recaps/:token', async ctx => { limit(ctx, 'login', 20); return publicRecap(app, ctx.params.token, ctx.request.headers['x-recap-passcode']); }, { public: true });
@@ -194,7 +195,7 @@ export function createApi(app) {
     const isHost = booking && app.db.get('SELECT 1 FROM meeting_hosts WHERE meeting_id = ? AND host_id = ?', booking.meeting_id, actor.userId);
     if (!booking || (!isHost && !['owner', 'admin'].includes(actor.role))) fail(404, 'not_found', 'Appointment not found.');
     if (ctx.query.get('ai') === '1') limit(ctx, 'ai', 20);
-    return meetingPrep(app, actor.workspace.id, ctx.params.id, ctx.query.get('ai') === '1');
+    return meetingPrep(app, actor.workspace.id, ctx.params.id, ctx.query.get('ai') === '1', actor.userId);
   });
   // Delivery reports from the email provider, signed with EMAIL_WEBHOOK_SECRET (Svix scheme).
   post('/api/email/events', async ctx => {
@@ -391,6 +392,9 @@ export function createApi(app) {
       checkouts: role === 'owner' ? app.db.all("SELECT id, plan, status, checkout_url, created_at FROM billing_checkouts WHERE workspace_id = ? AND status IN ('creating','open','uncertain') ORDER BY created_at DESC", workspace.id) : []
     };
   });
+  // AI usage balance (docs/AI_USAGE.md): balance, allowance, owner limits and recent charges at cost.
+  get('/api/workspaces/:ws/ai/usage', ctx => aiUsageSummary(app, member(ctx, 'billing.read').workspace.id));
+  patch('/api/workspaces/:ws/ai/settings', async ctx => { const actor = member(ctx, 'billing.manage'); return updateAiSettings(app, actor.workspace.id, actor.userId, await ctx.json()); });
   post('/api/workspaces/:ws/billing/checkout', async ctx => {
     const actor = member(ctx, 'billing.manage');
     limit(ctx, 'billing-checkout', 6);
