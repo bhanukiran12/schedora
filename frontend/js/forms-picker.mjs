@@ -2,9 +2,10 @@
 // setup at `/setup/forms` mount this same picker, so both create the same unpublished draft through the
 // same server routes. The workspace is fixed when the picker is mounted: switching workspace in another
 // tab never moves a draft that is being created here.
-import { $, $$, api, html, mount, notice, session } from './core.mjs';
+import { $, $$, api, boot, html, mount, notice, session } from './core.mjs';
 import { FORM_TEMPLATES, questionCount } from './forms-templates.mjs';
 import { openImportDialog } from './forms-import.mjs';
+import { openAiFormDialog } from './forms-ai.mjs';
 import { withEvaluationPolicy } from '/shared/forms-logic.mjs';
 
 export const BLANK_TEMPLATE = { id: 'blank', name: 'Blank form', purpose: 'Start from a short starter with name, email and one choice question to replace with your own.',
@@ -14,6 +15,7 @@ const presentationName = definition => definition.presentation === 'conversation
 /** What the builder's "Draft created …" notice says for a `?created=` source. */
 export function createdSource(created) {
   if (created === 'import') return 'from your JSON file';
+  if (created === 'ai') return 'with AI';
   if (created === 'duplicate') return 'as a copy';
   if (created === 'blank') return 'from a blank form';
   const template = FORM_TEMPLATES.find(item => item.id === created);
@@ -47,6 +49,12 @@ const importCard = () => html`<li class="template-card template-card-import"><di
   <h3>Import JSON</h3><p>Upload or paste a Schedora form definition, such as one exported from another form. You see what it contains before anything is created.</p>
   <p class="template-meta">Questions, pages, logic and theme · never responses</p>
   <div class="template-actions"><button class="btn btn-small btn-primary" type="button" data-import>Import JSON<span class="visually-hidden"> file as a new draft</span></button></div></li>`;
+
+// Create with AI: describe the form, review a working preview, then create the draft.
+const aiCard = () => html`<li class="template-card template-card-ai"><div class="template-icon" aria-hidden="true">AI</div>
+  <h3>Create with AI</h3><p>Describe the form in your own words, including the look you want. You see a working preview and can ask for changes before anything is created.</p>
+  <p class="template-meta">Charged at cost from your AI balance</p>
+  <div class="template-actions"><button class="btn btn-small btn-primary" type="button" data-ai-form>Create with AI<span class="visually-hidden"> as a new draft</span></button></div></li>`;
 
 // Try a template's questions and logic before creating anything. The preview renderer never calls
 // the server, so nothing is saved, sent or counted.
@@ -87,7 +95,7 @@ export function mountStartingPoints(container, { onCreated, cancel = null, headi
         ${cancel ? html`<button class="btn btn-small" type="button" data-picker-cancel>${cancel.label}</button>` : ''}</div>
       <p class="muted">${lead ? lead + ' ' : ''}Each option creates an <strong>unpublished draft</strong> in <strong>${workspaceName}</strong>. Edit any question, preview it, then publish when you are ready. Nothing is public until you publish.</p>
       <h3 class="template-group">Start your own</h3>
-      <ul class="template-grid">${templateCard(BLANK_TEMPLATE)}${importCard()}</ul>
+      <ul class="template-grid">${templateCard(BLANK_TEMPLATE)}${boot.integrations?.ai ? aiCard() : ''}${importCard()}</ul>
       <h3 class="template-group">For sales and client meetings</h3>
       <ul class="template-grid">${FORM_TEMPLATES.filter(template => template.group === 'meetings').map(templateCard)}</ul>
       <h3 class="template-group">More starting points</h3>
@@ -106,7 +114,7 @@ export function mountStartingPoints(container, { onCreated, cancel = null, headi
     if (busy) return;
     const template = FORM_TEMPLATES.find(item => item.id === id);
     busy = true;
-    $$('[data-template], [data-import]', container).forEach(item => item.setAttribute('aria-disabled', 'true'));
+    $$('[data-template], [data-import], [data-ai-form]', container).forEach(item => item.setAttribute('aria-disabled', 'true'));
     mount(status, html`<p class="muted">Creating draft…</p>`);
     let form = null;
     try { form = await api('POST', `/api/workspaces/${encodeURIComponent(workspaceId)}/forms`, template ? { definition: template.definition } : { title: 'Untitled form' }); }
@@ -114,13 +122,14 @@ export function mountStartingPoints(container, { onCreated, cancel = null, headi
     try { if (form) await afterCreate(form, template ? template.id : 'blank'); }
     finally {
       busy = false;
-      $$('[data-template], [data-import]', container).forEach(item => item.removeAttribute('aria-disabled'));
+      $$('[data-template], [data-import], [data-ai-form]', container).forEach(item => item.removeAttribute('aria-disabled'));
     }
   };
   container.addEventListener('click', event => {
     if (event.target.closest('[data-picker-cancel]')) return cancel.onCancel();
     if (busy) return;
     if (event.target.closest('[data-import]')) return openImportDialog({ workspaceId, onCreated: form => afterCreate(form, 'import') });
+    if (event.target.closest('[data-ai-form]')) return openAiFormDialog({ workspaceId, onCreated: form => afterCreate(form, 'ai') });
     const use = event.target.closest('[data-template]');
     if (use) return create(use.dataset.template);
     const preview = event.target.closest('[data-preview-template]');

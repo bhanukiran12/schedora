@@ -130,6 +130,7 @@ export async function editor(ctx) {
   const state = structuredClone(flow);
   const admin = isAdmin();
   let selectedStarter = '';
+  let aiNote = null; // what the last AI draft could not do, shown until the next draw that clears it
   // Only the flow's own fields are copied from a starter; it always starts as an unsaved draft.
   const applyStarter = starter => {
     Object.assign(state, { name: starter.name, trigger_type: starter.trigger_type, trigger_source: null, action_type: starter.action_type, action_config: structuredClone(starter.action_config), status: 'draft' });
@@ -168,6 +169,11 @@ export async function editor(ctx) {
       : formFields().filter(field => field.type === 'email').map(field => ['field:' + field.id, `Answer to “${field.label.slice(0, 40)}”`]);
     const to = config.to || recipients[0]?.[0] || 'address:';
     mount(ctx.main, html`<div class="container page"><a href="/flow">← Back to Flow</a><h1>${isNew ? 'New flow' : state.name}</h1>
+      ${admin && boot.integrations?.ai ? html`<section class="card card-plain flow-ai" aria-labelledby="flow-ai-heading"><h2 id="flow-ai-heading">${isNew ? 'Describe what should happen' : 'Change it by describing it'}</h2>
+        <p class="hint">${isNew ? 'Write it the way you would tell an assistant. AI fills in the flow below for you to review; nothing is saved or run until you save and enable it.' : 'Describe the change. AI updates the settings below for you to review; nothing changes until you save.'} AI use is charged at cost from your AI balance.</p>
+        <label for="flow-ai-prompt" class="visually-hidden">Describe the flow</label><textarea id="flow-ai-prompt" rows="3" maxlength="2000" placeholder="${isNew ? 'When someone books a strategy call, email them my three prep questions.' : 'Send it to the host instead, and make the subject warmer.'}"></textarea>
+        <div class="actions"><button class="btn btn-primary btn-small" type="button" id="flow-ai-draft">${isNew ? 'Set it up with AI' : 'Apply with AI'}</button></div>
+        <div id="flow-ai-status" role="status">${aiNote ? notice('info', html`<p>${aiNote}</p>`) : ''}</div></section>` : ''}
       ${isNew && admin ? html`<section class="flow-start-section" aria-labelledby="starter-heading"><h2 id="starter-heading">Start with an outcome</h2><p>Choose a starting point, then review the details. Every template starts as a draft.</p><div class="flow-starters">${FLOW_STARTERS.map(starter => html`<button type="button" class="flow-starter" data-starter="${starter.id}" aria-pressed="${selectedStarter === starter.id}"><strong>${starter.name}</strong><span>${starter.description}</span></button>`)}</div><button type="button" class="btn btn-small" id="blank-flow">Start from scratch</button></section>` : ''}
       ${admin ? '' : notice('info', html`<p>Only workspace administrators can change flows.</p>`)}
       <section id="flow-outcome" class="card card-plain flow-summary" aria-labelledby="flow-summary-heading"><h2 id="flow-summary-heading">What this flow will do</h2>${summary(recipients, to)}<p class="hint">${isNew ? 'Not saved yet. ' : document.body.dataset.dirty ? 'Unsaved changes. ' : ''}This describes the settings below; changes apply only after you save.</p></section>
@@ -212,6 +218,28 @@ export async function editor(ctx) {
       document.body.dataset.dirty = '1';
       draw();
       $('#name').focus();
+    });
+    $('#flow-ai-draft')?.addEventListener('click', async event => {
+      const prompt = $('#flow-ai-prompt').value.trim();
+      const status = $('#flow-ai-status');
+      if (prompt.length < 5) { mount(status, notice('bad', html`<p>Describe what should happen first.</p>`)); return $('#flow-ai-prompt').focus(); }
+      capture();
+      event.target.disabled = true;
+      mount(status, html`<p class="muted">Setting it up… This can take up to half a minute.</p>`);
+      try {
+        const result = await api('POST', wsPath('/flows/ai/draft'), { prompt, ...(isNew && !document.body.dataset.dirty ? {} : { flow: state }) }, {}, { timeout: 90000 });
+        Object.assign(state, result.flow, { status: isNew ? 'draft' : state.status });
+        selectedStarter = '';
+        aiNote = `${result.unsupported ? result.unsupported + ' ' : ''}Review the settings below, then save.`;
+        document.body.dataset.dirty = '1';
+        draw();
+        $('#flow-outcome').scrollIntoView({ block: 'start' });
+        $('#flow-summary-heading').setAttribute('tabindex', '-1');
+        $('#flow-summary-heading').focus();
+      } catch (error) {
+        mount(status, notice('bad', html`<p>${error.message} The flow below is unchanged.</p>`));
+        event.target.disabled = false;
+      }
     });
     $('#blank-flow')?.addEventListener('click', async () => {
       if (document.body.dataset.dirty && !(await ask({ title: 'Start a blank draft?', body: 'This clears the unsaved template and its settings.', confirm: 'Start blank' }))) return;

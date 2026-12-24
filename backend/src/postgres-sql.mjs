@@ -30,6 +30,8 @@ export const FORM_ASSET_TABLES = ['form_assets', 'form_version_assets'];
 export const SESSION_OFFER_TABLES = ['video_session_offers', 'video_session_receipts', 'video_session_notes'];
 export const FORM_THEME_TABLES = ['form_themes'];
 export const RESPONDENT_TABLES = ['respondent_sessions'];
+// Tables of migration 019 (AI usage balance), created by the postgres_v18 upgrade.
+export const AI_USAGE_TABLES = ['ai_ledger', 'ai_usage', 'ai_settings'];
 // Indexes of migration 010 (enquiry feed); new databases get them from the base schema.
 export const ENQUIRY_FEED_INDEXES = [
   'CREATE INDEX IF NOT EXISTS responses_workspace_arrival ON responses(workspace_id, created_at, id)',

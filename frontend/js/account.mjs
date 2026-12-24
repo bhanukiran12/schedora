@@ -5,6 +5,7 @@ import { PRODUCT_INFO } from './products.mjs';
 import { safeReturnPath, hostInfo } from './context.mjs';
 import { brand, icon, mark, productNames } from './design-system.mjs';
 import { creditsSection } from './meet-video.mjs';
+import { aiUsageSection } from './ai-usage.mjs';
 
 const safeNext = value => typeof value === 'string' && /^\/(?!\/)[^\s]*$/.test(value) ? value : '/meet';
 const PRODUCT_NAMES = { meet: 'Meet', forms: 'Forms', flow: 'Flow' };
@@ -246,6 +247,7 @@ export async function billing(ctx) {
     <section class="card card-plain billing-usage"><div class="billing-section-heading"><div><span class="account-panel__eyebrow">Workspace activity</span><h2>Usage this month</h2></div><span class="billing-reset-note">Resets monthly · UTC</span></div>${Object.entries(data.usage).map(([metric, usage]) => html`<div class="billing-usage__metric"><div class="row-between"><span>${metric.replace('_', ' ')}</span><strong>${usage.used}${usage.limit ? ` of ${usage.limit}` : ''}</strong></div>
       ${usage.limit ? html`<div class="meter" role="meter" aria-label="${metric.replace('_', ' ')} used" aria-valuemin="0" aria-valuemax="${usage.limit}" aria-valuenow="${usage.used}"><span data-width="${Math.min(100, Math.round(usage.used / usage.limit * 100))}"></span></div>` : ''}</div>`)}
       <p class="hint">Allowances reset on the first day of each month (UTC). Allowances shown are proposed fair-use limits.</p></section>
+    <div id="ai-usage"></div>
     ${['meet', 'suite'].includes(ctx.product || 'suite') && (workspace()?.video?.enabled ?? boot.video?.enabled) ? html`<div id="video-credits"></div>` : ''}
     <section class="card card-plain billing-subscriptions"><div class="billing-section-heading"><div><span class="account-panel__eyebrow">Workspace billing</span><h2>Your subscriptions</h2><p>Check what’s active and when each plan renews.</p></div></div>
       ${data.subscriptions.length ? html`<ul class="billing-subscription-list">${data.subscriptions.map(subscription => html`<li class="billing-subscription billing-subscription--${subscription.plan || 'suite'}">
@@ -271,6 +273,7 @@ export async function billing(ctx) {
   bindBillingTerm($('#plans-page'), { checkout: true });
   $$('[data-width]').forEach(bar => { bar.style.width = bar.dataset.width + '%'; });
   if ($('#video-credits')) creditsSection(ctx, $('#video-credits'));
+  if ($('#ai-usage')) aiUsageSection(ctx, $('#ai-usage'), { owner });
   $$('[data-action]').forEach(button => button.onclick = async () => {
     try {
       const result = await api('POST', wsPath('/billing/test-events'), { action: button.dataset.action, plan: button.dataset.plan, subscription: button.dataset.sub });

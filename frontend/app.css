@@ -265,6 +265,10 @@ dialog.template-preview h2 { margin: 0; font-size: 20px; }
 @media (max-width: 480px) { dialog.template-preview { padding: 16px; } }
 /* Forms: Import JSON */
 .template-card-import { border-style: dashed; }
+.template-card-ai .template-icon { font-family: inherit; letter-spacing: 0.08em; }
+.ai-form-dialog textarea { width: 100%; }
+.ai-form-dialog .btn-link { display: block; text-align: left; white-space: normal; }
+.ai-form-preview { margin-top: 12px; padding: 12px; border: 1px solid var(--line); border-radius: var(--radius-sm); }
 .template-card .template-icon { display: grid; place-items: center; height: 74px; margin-bottom: 6px; border-radius: var(--radius-sm); background: var(--accent-tint); color: var(--accent); font: 700 15px/1 ui-monospace, Consolas, monospace; }
 dialog.import-dialog { width: min(640px, calc(100vw - 32px)); max-height: calc(100dvh - 32px); overflow: auto; }
 dialog.import-dialog h2 { margin: 0; font-size: 20px; }
@@ -1575,6 +1579,15 @@ dialog.prefill-dialog h2 { margin: 0; font-size: 20px; }
 .billing-usage__metric .row-between { margin-bottom: 6px; color: var(--muted); font-size: 14px; text-transform: capitalize; }
 .billing-usage__metric .row-between strong { color: var(--ink); font-variant-numeric: tabular-nums; }
 .billing-usage > .hint { margin: 16px 0 0; padding-top: 14px; border-top: 1px solid var(--line); }
+.billing-ai { margin: 0 0 18px; padding: clamp(20px, 3vw, 28px); border: 1px solid var(--line); border-radius: 16px; background: var(--surface); box-shadow: 0 6px 20px rgb(22 48 34 / 3%); }
+.billing-ai__figures { margin: 16px 0; }
+.billing-ai__figures > div { display: grid; gap: 4px; }
+.billing-ai__figures strong { color: var(--ink); font-size: 22px; font-variant-numeric: tabular-nums; }
+.billing-ai__limits fieldset { display: flex; flex-wrap: wrap; align-items: end; gap: 12px; margin: 16px 0; padding: 14px; border: 1px solid var(--line); border-radius: 12px; }
+.billing-ai__limits label { display: grid; gap: 4px; font-size: 14px; }
+.billing-ai__limits input { width: 9em; }
+.billing-ai__limits .hint { flex-basis: 100%; margin: 0; }
+.billing-ai h3 { margin: 18px 0 8px; font-size: 16px; }
 .billing-subscriptions > h3 { margin-top: 26px; }
 .billing-subscriptions > .list { margin: 0; }
 @media (max-width: 720px) {
@@ -1591,3 +1604,5 @@ dialog.prefill-dialog h2 { margin: 0; font-size: 20px; }
   .plans-card__identity { align-items: flex-start; }
   .plans-card__eyebrow { line-height: 1.35; }
 }
+.flow-ai { margin: 16px 0; }
+.flow-ai textarea { width: 100%; }
